@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#090d16">
+    <title>극한 종이접기 3D: 갤리반을 넘어 물리적 한계까지!</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Fonts: Noto Sans KR & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+            user-select: none;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Glassmorphism 패널 */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48);
+        }
+        /* 3D 입체 액션 버튼 */
+        .btn-fold {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            box-shadow: 0 5px 0 #1d4ed8, 0 12px 24px rgba(37, 99, 235, 0.45);
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-fold:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 0 #1d4ed8, 0 16px 28px rgba(37, 99, 235, 0.55);
+        }
+        .btn-fold:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #1d4ed8, 0 5px 12px rgba(37, 99, 235, 0.4);
+        }
+        .btn-fold:disabled {
+            background: #475569;
+            box-shadow: 0 4px 0 #334155;
+            cursor: not-allowed;
+            opacity: 0.75;
+        }
+        /* 자동 연속 접기 버튼 */
+        .btn-auto {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            box-shadow: 0 5px 0 #b45309, 0 12px 24px rgba(245, 158, 11, 0.4);
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-auto:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 0 #b45309, 0 16px 28px rgba(245, 158, 11, 0.5);
+        }
+        .btn-auto:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #b45309, 0 5px 12px rgba(245, 158, 11, 0.35);
+        }
+        .btn-auto:disabled {
+            background: #475569;
+            box-shadow: 0 4px 0 #334155;
+            cursor: not-allowed;
+            opacity: 0.75;
+        }
+        /* 모달 및 배너 애니메이션 */
+        @keyframes popIn {
+            0% { transform: scale(0.88) translateY(16px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .animate-shake {
+            animation: shake 0.38s ease-in-out;
+        }
+        @keyframes goldGlow {
+            0%, 100% { box-shadow: 0 0 18px rgba(251, 191, 36, 0.45); }
+            50% { box-shadow: 0 0 32px rgba(251, 191, 36, 0.85); }
+        }
+        .gold-banner-glow {
+            animation: goldGlow 2s infinite ease-in-out;
+        }
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 3px; }
+        /* ===================================================================
+           모바일 레이아웃  (폭 767px 이하 · 가로로 눕힌 폰 포함)
+           PC 화면은 그대로 두고, 아래 규칙은 모바일에서만 적용됩니다.
+           =================================================================== */
+        html, body { height: 100%; }
+        body { -webkit-touch-callout: none; overscroll-behavior: none; }
+        button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+        .sheet-head, .dock-tabs, #mobile-hud, #sheet-backdrop { display: none; }
+
+        @media (max-width: 767px), (max-height: 520px) {
+            /* 헤더: 한 줄로 작게 */
+            #app-header { padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 0 !important; flex-wrap: nowrap !important; gap: 8px !important; }
+            #hdr-card { flex: 1 1 auto; min-width: 0; padding: 6px 10px !important; gap: 8px !important; border-radius: 14px !important; }
+            #header-badge-num { width: 32px !important; height: 32px !important; font-size: 14px !important; border-radius: 10px !important; }
+            #hdr-card > div:last-child { min-width: 0; }
+            #hdr-card h1 { display: block !important; font-size: 13px !important; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            #record-chip, #hdr-card p { display: none !important; }
+            #hdr-actions { gap: 6px !important; flex: none; }
+            #hdr-actions button { width: 40px; height: 40px; padding: 0 !important; justify-content: center; border-radius: 12px !important; font-size: 16px !important; }
+            #sound-label, .hdr-label { display: none !important; }
+
+            /* 상단 요약 HUD */
+            #mobile-hud { display: block; position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 58px); width: calc(100% - 20px); max-width: 420px; padding: 7px 12px; border-radius: 14px; text-align: center; pointer-events: none; }
+            #mobile-hud .hud-row { display: flex; align-items: baseline; justify-content: center; gap: 6px; flex-wrap: wrap; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 13px; color: #e2e8f0; }
+            #mobile-hud .hud-folds { font-size: 22px; font-weight: 900; color: #fff; line-height: 1; }
+            #mobile-hud .hud-unit { font-size: 12px; color: #94a3b8; margin-left: -3px; }
+            #hud-layers { color: #fbbf24; }
+            #hud-thick { color: #67e8f9; }
+            #hud-status { font-family: 'Noto Sans KR', sans-serif; font-size: 10px !important; align-self: center; }
+            #mobile-hud .hud-analogy { margin-top: 2px; font-size: 11px; color: #fcd34d; font-weight: 700; }
+            #world-record-banner { top: calc(var(--hud-bottom, 104px) + 8px) !important; }
+            #toast-box { top: auto !important; bottom: calc(var(--dock-h, 150px) + 12px) !important; }
+
+            /* 하단 도크: 탭 + 접기/자동 버튼 */
+            #dock { bottom: 0 !important; max-width: 560px !important; gap: 8px !important; padding: 28px 10px calc(env(safe-area-inset-bottom, 0px) + 10px) !important; background: linear-gradient(to top, rgba(9,13,22,.96) 55%, rgba(9,13,22,0)); }
+            #equipment-bar { font-size: 11px !important; padding: 3px 12px !important; }
+            .dock-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; pointer-events: auto; }
+            .dock-tabs button { height: 36px; border-radius: 12px; font-size: 12px; font-weight: 800; color: #cbd5e1; background: rgba(15,23,42,.9); border: 1px solid rgba(255,255,255,.14); }
+            body[data-sheet="data"] #tab-data, body[data-sheet="material"] #tab-material { background: rgba(59,130,246,.35); border-color: #60a5fa; color: #fff; }
+            #dock-actions { flex-direction: row !important; gap: 8px !important; }
+            #btn-fold { padding: 0 12px !important; min-height: 52px; font-size: 14px !important; border-radius: 16px !important; line-height: 1.2; }
+            #btn-auto { flex: 0 0 34%; width: auto !important; padding: 0 8px !important; min-height: 52px; font-size: 12px !important; border-radius: 16px !important; line-height: 1.2; }
+
+            /* 데이터·재질 패널: 아래에서 올라오는 시트 */
+            #sheet-backdrop { display: block; position: fixed; inset: 0; z-index: 24; background: rgba(2,6,23,.5); opacity: 0; pointer-events: none; transition: opacity .25s; }
+            body[data-sheet] #sheet-backdrop { opacity: 1; pointer-events: auto; }
+            #panel-data, #panel-material { position: fixed !important; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: auto !important; max-width: none !important; max-height: min(68vh, calc(100dvh - 90px)) !important; overflow-y: auto !important; display: block !important; padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 12px) !important; z-index: 26 !important; background: rgba(15,23,42,.98); border: 1px solid rgba(255,255,255,.12); border-bottom: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.55); transform: translateY(110%); transition: transform .28s cubic-bezier(.32,.72,0,1); pointer-events: none !important; }
+            body[data-sheet="data"] #panel-data, body[data-sheet="material"] #panel-material { transform: translateY(0); pointer-events: auto !important; }
+            #panel-data > .glass-panel, #panel-material > .glass-panel { max-height: none !important; overflow: visible !important; background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 0; }
+            #panel-data > div:nth-child(3) { display: none !important; }
+            .sheet-head { display: flex; position: sticky; top: 0; z-index: 3; align-items: center; justify-content: space-between; padding: 18px 16px 8px; background: rgba(15,23,42,.99); border-radius: 22px 22px 0 0; font-weight: 800; font-size: 13px; color: #e2e8f0; }
+            .sheet-head::before { content: ''; position: absolute; top: 7px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(148,163,184,.55); }
+            .sheet-close { width: 32px; height: 32px; border-radius: 10px; background: rgba(51,65,85,.7); color: #cbd5e1; font-size: 14px; }
+            #material-list { margin-bottom: 16px !important; }
+            #material-list button { min-height: 56px; padding: 10px 12px !important; font-size: 13px !important; }
+            #color-list { gap: 12px !important; }
+            #color-list button, #color-list input { width: 34px !important; height: 34px !important; }
+
+            /* 딴지 모달 · 한계 리포트: 아래에서 올라오는 시트 */
+            #challenge-modal, #limit-modal { align-items: flex-end !important; padding: 0 !important; }
+            #challenge-card, #limit-card { max-width: none !important; width: 100% !important; border-radius: 22px 22px 0 0 !important; max-height: 92dvh; overflow-y: auto !important; padding: 18px 16px calc(env(safe-area-inset-bottom, 0px) + 18px) !important; }
+            #challenge-title { font-size: 17px !important; }
+            #challenge-options button { min-height: 54px; font-size: 13px !important; }
+            #challenge-formula, #limit-principle, #limit-explanation { word-break: break-word; }
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- 3D 캔버스 영역 -->
+    <div id="canvas-container" class="fixed inset-0 w-full h-full z-0"></div>
+
+    <!-- WebGL 미지원 시 폴백 안내 배너 -->
+    <div id="webgl-fallback" class="hidden fixed inset-0 z-0 flex flex-col items-center justify-center p-6 text-center bg-slate-950">
+        <div class="text-6xl mb-4">📄</div>
+        <h2 class="text-xl font-black text-amber-400 mb-2">2D 시뮬레이션 모드로 전환되었습니다</h2>
+        <p class="text-sm text-slate-400 max-w-md">현재 브라우저 환경에서 3D WebGL 가속을 사용할 수 없어 물리 데이터 & 과학 챌린지 모드로 실행됩니다.</p>
+    </div>
+
+    <!-- 상단 헤더 -->
+    <header id="app-header" class="fixed top-0 left-0 right-0 z-10 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div id="hdr-card" class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+            <div id="header-badge-num" class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shrink-0">
+                ∞
+            </div>
+            <div>
+                <h1 class="font-black text-sm sm:text-base tracking-tight text-white flex items-center gap-2">
+                    극한 종이접기: 물리 한계 돌파 3D
+                    <span id="record-chip" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">목표: 13회+ 절대 한계</span>
+                </h1>
+                <p class="text-[11px] sm:text-xs text-slate-400">브리트니 갤리반(12회)을 넘어 원자·분자 한계까지 접어보세요!</p>
+            </div>
+        </div>
+
+        <div id="hdr-actions" class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-sound" onclick="toggleSound()" class="glass-panel hover:bg-slate-800/90 text-slate-200 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition" title="효과음 켜기/끄기">
+                <span id="sound-icon">🔊</span>
+                <span id="sound-label" class="hidden sm:inline">사운드 ON</span>
+            </button>
+            <button onclick="resetGame(true)" class="glass-panel hover:bg-rose-950/70 border-rose-500/30 text-rose-300 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition">
+                <span>🔄</span>
+                <span class="hdr-label">처음부터</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 모바일 전용: 현재 상태 요약 (자세한 수치는 아래 '물리 데이터' 시트) -->
+    <div id="mobile-hud" class="glass-panel" aria-live="polite">
+        <div class="hud-row">
+            <span id="hud-folds" class="hud-folds">0</span><span class="hud-unit">회</span>
+            <span id="hud-layers">1겹</span><span class="hud-sep">·</span><span id="hud-thick">0.10 mm</span>
+            <span id="hud-status" class="hud-status">안정적</span>
+        </div>
+        <div id="hud-analogy" class="hud-analogy">머리카락 한 올 두께</div>
+    </div>
+
+    <!-- 13회 세계 신기록 달성 논스톱 황금 축하 배너 (흐름 방해 없음) -->
+    <div id="world-record-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none w-max max-w-[94vw]">
+        <div class="glass-panel border-amber-400/80 bg-gradient-to-r from-amber-950/90 via-slate-900/95 to-amber-950/90 rounded-2xl px-4 py-2.5 gold-banner-glow flex items-center gap-3">
+            <span class="text-2xl animate-bounce">🏆</span>
+            <div>
+                <div class="text-xs sm:text-sm font-black text-amber-300">세계 신기록 달성! 13회 돌파!</div>
+                <div class="text-[11px] text-amber-100/90">멈추지 말고 이 재질의 물리적 절대 한계까지 계속 접으세요!</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 좌측: 실시간 물리 데이터 & 갤리반 방정식 대시보드 -->
+    <aside id="panel-data" class="fixed top-20 left-3 sm:left-4 z-10 w-64 sm:w-72 pointer-events-none flex flex-col gap-2.5 max-h-[calc(100vh-11.5rem)] overflow-y-auto">
+        <div class="sheet-head"><span>📊 실시간 물리 데이터</span><button type="button" class="sheet-close" onclick="closeSheet()" aria-label="닫기">✕</button></div>
+        <div class="glass-panel rounded-2xl p-3.5 sm:p-4 pointer-events-auto">
+            <div class="flex items-center justify-between mb-2.5">
+                <span class="text-xs font-bold uppercase tracking-wider text-blue-400">📊 실시간 물리 데이터</span>
+                <span id="badge-status" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">안정적</span>
+            </div>
+
+            <!-- 접기 횟수 및 총 겹수 -->
+            <div class="grid grid-cols-2 gap-2 mb-2.5">
+                <div class="bg-slate-900/75 rounded-xl p-2.5 border border-slate-700/50">
+                    <div class="text-[11px] text-slate-400">접은 횟수 (n)</div>
+                    <div class="text-lg sm:text-xl font-black font-mono-num text-white"><span id="stat-folds">0</span> <span id="stat-max-folds" class="text-xs font-normal text-amber-400">/ 한계 18회</span></div>
+                </div>
+                <div class="bg-slate-900/75 rounded-xl p-2.5 border border-slate-700/50">
+                    <div class="text-[11px] text-slate-400">총 겹수 (2ⁿ)</div>
+                    <div id="stat-layers" class="text-base sm:text-lg font-black font-mono-num text-amber-400 truncate">1겹</div>
+                </div>
+            </div>
+
+            <!-- 실제 두께 & 일상/건축물 사물 비유 -->
+            <div class="bg-slate-900/75 rounded-xl p-2.5 border border-slate-700/50 mb-2.5">
+                <div class="flex justify-between items-baseline">
+                    <span class="text-[11px] text-slate-400">현재 총 두께</span>
+                    <span id="stat-thickness" class="text-sm font-bold font-mono-num text-cyan-300">0.10 mm</span>
+                </div>
+                <div class="mt-1.5 pt-1.5 border-t border-slate-800 flex items-center gap-1.5 text-xs text-slate-300">
+                    <span>📏 비유:</span>
+                    <span id="stat-analogy" class="font-bold text-amber-300">머리카락 한 올 두께</span>
+                </div>
+            </div>
+
+            <!-- 브리트니 갤리반 방정식 최소 필요 길이 -->
+            <div class="bg-slate-900/75 rounded-xl p-2.5 border border-slate-700/50 mb-2.5">
+                <div class="text-[11px] text-slate-400 mb-0.5">갤리반 방정식 최소 필요 길이 (L)</div>
+                <div id="stat-gallivan" class="text-sm font-bold font-mono-num text-purple-300">0.00 m</div>
+                <div class="text-[10px] text-slate-500 mt-1 font-mono-num">L = (πt / 6)(2ⁿ + 4)(2ⁿ - 1)</div>
+            </div>
+
+            <!-- 내 최고 기록 (재질별, 이 기기에 저장) -->
+            <div class="bg-slate-900/75 rounded-xl p-2.5 border border-slate-700/50 mb-2.5 flex items-center justify-between gap-2">
+                <span class="text-[11px] text-slate-400">🏅 내 최고 기록 (이 재질)</span>
+                <span id="stat-best" class="text-xs font-bold font-mono-num text-emerald-300 text-right">아직 없음</span>
+            </div>
+
+            <!-- 현재 재질 물성 & 전용 마일스톤 로드맵 -->
+            <div class="bg-purple-950/35 rounded-xl p-2.5 border border-purple-500/25">
+                <div class="flex items-center justify-between text-[11px] mb-1">
+                    <span class="text-purple-300 font-bold" id="stat-mat-name">A4 복사용지</span>
+                    <span class="font-mono-num text-slate-400" id="stat-mat-modulus">영률: 3.5 GPa</span>
+                </div>
+                <div class="text-[10px] text-slate-300 mb-2" id="stat-mat-trait">한계: 공유결합 사슬 절단 (18회)</div>
+                
+                <!-- 다단계 챌린지 마일스톤 진행 표시 -->
+                <div class="text-[10px] font-bold text-slate-400 mb-1">과학적 난관 & 절대 한계 로드맵:</div>
+                <div id="roadmap-list" class="flex flex-wrap gap-1">
+                    <!-- JS로 동적 생성 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 3D 조작 안내 -->
+        <div class="hidden sm:block glass-panel rounded-xl px-3.5 py-2 text-[11px] text-slate-400 pointer-events-auto">
+            💡 <strong class="text-slate-200">드래그:</strong> 360° 회전 | <strong class="text-slate-200">휠:</strong> 확대/축소
+        </div>
+    </aside>
+
+    <!-- 우측: 종이 재질 및 색상 커스터마이징 패널 -->
+    <aside id="panel-material" class="fixed top-20 right-3 sm:right-4 z-10 w-64 sm:w-72 pointer-events-none">
+        <div class="sheet-head"><span>🧪 재질 · 색상</span><button type="button" class="sheet-close" onclick="closeSheet()" aria-label="닫기">✕</button></div>
+        <div class="glass-panel rounded-2xl p-3.5 sm:p-4 pointer-events-auto max-h-[calc(100vh-11.5rem)] overflow-y-auto">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-purple-400">🧪 실험 재질 선택</span>
+                <span class="text-[10px] text-amber-300/90 font-medium">재질별 한계 상이</span>
+            </div>
+
+            <!-- 5가지 종이 재질 목록 -->
+            <div class="space-y-1.5 mb-3.5" id="material-list">
+                <!-- JS로 동적 생성 -->
+            </div>
+
+            <!-- 8가지 색상 팔레트 + 커스텀 피커 -->
+            <div class="text-xs font-bold text-slate-300 mb-2">종이 색상 변경</div>
+            <div class="flex flex-wrap items-center gap-2" id="color-list">
+                <!-- JS로 동적 생성 -->
+            </div>
+        </div>
+    </aside>
+
+    <!-- 하단 중앙: 메인 접기 & 연속 자동 접기 컨트롤 -->
+    <footer id="dock" class="fixed bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 w-full max-w-xl px-4 pointer-events-none">
+        <!-- 현재 장착된 공학 장비 배지 -->
+        <div id="equipment-bar" class="hidden glass-panel rounded-full px-4 py-1 text-xs font-bold text-emerald-300 border-emerald-500/40 flex items-center gap-1.5 pointer-events-auto shadow-lg">
+            <span>🛠️ 적용된 솔루션:</span>
+            <span id="equipment-name">없음</span>
+        </div>
+
+                <div class="dock-tabs">
+            <button id="tab-data" type="button" onclick="toggleSheet('data')">📊 물리 데이터</button>
+            <button id="tab-material" type="button" onclick="toggleSheet('material')">🧪 재질 · 색상</button>
+        </div>
+
+        <div id="dock-actions" class="w-full flex flex-col sm:flex-row gap-2.5 pointer-events-auto">
+            <button id="btn-fold" onclick="handleFoldClick()" class="btn-fold flex-1 py-3.5 px-4 rounded-2xl text-white font-black text-sm sm:text-base tracking-wide flex items-center justify-center gap-2">
+                <span>🚀</span>
+                <span id="btn-fold-text">극한 1회 접기 (1회차)</span>
+            </button>
+            <button id="btn-auto" onclick="toggleAutoFold()" class="btn-auto sm:w-56 py-3.5 px-4 rounded-2xl text-slate-950 font-black text-xs sm:text-sm tracking-wide flex items-center justify-center gap-1.5">
+                <span>⚡</span>
+                <span id="btn-auto-text">다음 딴지까지 자동 연속 접기</span>
+            </button>
+        </div>
+    </footer>
+
+    <div id="sheet-backdrop" onclick="closeSheet()"></div>
+
+    <!-- 일반 토스트 알림 (alert 대체) -->
+    <div id="toast-box" class="fixed top-36 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-4 transition-all duration-300 w-max max-w-[92vw]">
+        <div class="glass-panel border-emerald-400/50 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-200 shadow-2xl flex items-center gap-2">
+            <span id="toast-msg">알림 메시지</span>
+        </div>
+    </div>
+
+    <!-- 과학적 '딴지걸기' 모달 -->
+    <div id="challenge-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div id="challenge-card" class="glass-panel border-amber-500/40 rounded-3xl max-w-lg w-full p-5 sm:p-6 animate-pop-in relative overflow-hidden">
+            <!-- 상단 경고 배너 -->
+            <div class="flex items-center gap-3 mb-4">
+                <div id="npc-avatar" class="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-3xl shrink-0">
+                    🧐
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="npc-name" class="font-black text-amber-400 text-sm sm:text-base">닥터 딴지</span>
+                        <span id="challenge-step-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">한계 돌파!</span>
+                    </div>
+                    <h2 id="challenge-title" class="font-black text-base sm:text-xl text-white mt-0.5 leading-snug">"잠깐! 거기서 더 접으면 찢어집니다!"</h2>
+                </div>
+            </div>
+
+            <!-- 물리학/재료공학 원인 설명 -->
+            <div class="bg-slate-900/90 rounded-2xl p-4 border border-slate-700/70 mb-4">
+                <p id="challenge-desc" class="text-xs sm:text-sm text-slate-200 leading-relaxed mb-2.5"></p>
+                <div class="bg-blue-950/55 border border-blue-500/30 rounded-xl px-3 py-2 text-[11px] sm:text-xs text-blue-300 font-mono-num">
+                    🔬 <span id="challenge-formula">핵심 원리</span>
+                </div>
+            </div>
+
+            <!-- 해결책 3지선다 -->
+            <div class="text-xs font-bold text-slate-400 mb-2">과학적 해결책을 선택하여 반박하세요:</div>
+            <div id="challenge-options" class="space-y-2.5">
+                <!-- JS로 동적 생성 -->
+            </div>
+
+            <!-- 오답 피드백 -->
+            <div id="challenge-feedback" class="hidden mt-3 p-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-xs sm:text-sm text-rose-200 font-medium leading-relaxed"></div>
+        </div>
+    </div>
+
+    <!-- 재질 변경 확인 모달 (confirm 대체) -->
+    <div id="confirm-material-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass-panel border-purple-500/40 rounded-3xl max-w-md w-full p-5 sm:p-6 animate-pop-in text-center">
+            <div class="text-4xl mb-2">🧪</div>
+            <h3 class="text-lg font-black text-white mb-2">실험 재질을 교체할까요?</h3>
+            <p id="confirm-material-desc" class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-5">
+                재질마다 고유한 물리 법칙과 절대 한계 횟수가 다릅니다.<br>
+                새 재질로 변경하면 <strong class="text-amber-300">0회차부터 새롭게 도전</strong>하게 됩니다.
+            </p>
+            <div class="flex gap-2.5">
+                <button onclick="cancelMaterialChange()" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm transition">
+                    취소
+                </button>
+                <button onclick="confirmMaterialChange()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-blue-500 hover:brightness-110 text-white font-black text-xs sm:text-sm transition shadow-lg">
+                    교체 후 처음부터 시작
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 물리적 절대 한계 도달 상세 과학 분석 리포트 모달 -->
+    <div id="limit-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+        <div id="limit-card" class="glass-panel border-rose-500/60 rounded-3xl max-w-xl w-full p-6 sm:p-7 animate-pop-in shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-14 h-14 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-3xl shrink-0">
+                    ⚛️
+                </div>
+                <div>
+                    <div class="inline-block px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-black tracking-widest border border-rose-500/40 mb-1">
+                        PHYSICAL & ATOMIC LIMIT REACHED
+                    </div>
+                    <h2 id="limit-title" class="text-xl sm:text-2xl font-black text-white leading-tight">절대 물리 한계 도달!</h2>
+                </div>
+            </div>
+
+            <p id="limit-subtitle" class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+                인류 공학 기술의 극한을 동원했지만, 물질 자체의 원자·분자 결합 한계에 부딪혔습니다!
+            </p>
+
+            <!-- 물리 데이터 요약 그리드 -->
+            <div class="bg-slate-900/90 border border-slate-700/80 rounded-2xl p-4 mb-4">
+                <div class="text-xs font-black text-amber-400 mb-2.5 flex items-center justify-between">
+                    <span>📑 극한 접기 실험 최종 데이터 리포트</span>
+                    <span id="limit-badge" class="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">LIMIT MASTER</span>
+                </div>
+                <div class="grid grid-cols-2 gap-y-2 gap-x-3 text-xs">
+                    <div class="text-slate-400">실험 재질:</div>
+                    <div id="limit-material" class="font-bold text-slate-100 text-right">A4 복사용지</div>
+                    <div class="text-slate-400">도달한 최대 한계:</div>
+                    <div id="limit-folds" class="font-bold text-rose-400 text-right font-mono-num">18회 (262,144겹)</div>
+                    <div class="text-slate-400">최종 적층 두께:</div>
+                    <div id="limit-thickness" class="font-bold text-cyan-300 text-right font-mono-num">26.21 m</div>
+                    <div class="text-slate-400">갤리반 최소 길이:</div>
+                    <div id="limit-length" class="font-bold text-purple-300 text-right font-mono-num">3,596 km</div>
+                    <div class="text-slate-400">한계 충돌 원리:</div>
+                    <div id="limit-principle" class="font-bold text-amber-300 text-right">C-O-C 글리코시드 결합 절단</div>
+                </div>
+            </div>
+
+            <!-- 심층 과학 해설 박스 -->
+            <div class="bg-rose-950/35 border border-rose-500/35 rounded-2xl p-4 mb-5">
+                <div class="text-xs font-black text-rose-300 mb-1.5">🔬 왜 여기서 물리적으로 더 이상 접을 수 없을까?</div>
+                <p id="limit-explanation" class="text-xs sm:text-sm text-slate-200 leading-relaxed"></p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button onclick="resetGame(true)" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-sm sm:text-base hover:brightness-110 transition shadow-lg">
+                    🔄 다른 재질로 한계 돌파 도전하기
+                </button>
+                <button onclick="shareResult()" class="flex-1 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-black text-sm sm:text-base transition">
+                    📤 내 결과 공유하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. Web Audio API 재질별 맞춤 효과음 엔진
+        // ==========================================
+        let audioCtx = null;
+        let soundEnabled = true;
+
+        // 모바일 화면(폭 767px 이하, 또는 가로로 눕힌 폰) 여부
+        function isMobileUI() {
+            return window.matchMedia('(max-width: 767px), (max-height: 520px)').matches;
+        }
+        // 진동 피드백 (Android 크롬 등 지원 기기 / 사운드 버튼과 함께 켜고 끔)
+        function haptic(pattern) {
+            if (!soundEnabled || !navigator.vibrate) return;
+            try { navigator.vibrate(pattern); } catch (e) { /* 무시 */ }
+        }
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            const label = document.getElementById('sound-label');
+            if (label) label.textContent = soundEnabled ? '사운드 ON' : '사운드 OFF';
+            if (soundEnabled) initAudio();
+        }
+
+        function playPaperFoldSound(foldCount, materialId) {
+            if (!soundEnabled) return;
+            haptic(12);
+            try {
+                initAudio();
+                if (!audioCtx) return;
+
+                if (materialId === 'gold') {
+                    const duration = 0.28;
+                    const osc1 = audioCtx.createOscillator();
+                    const osc2 = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc1.type = 'sine';
+                    osc2.type = 'triangle';
+                    osc1.frequency.setValueAtTime(Math.max(600, 2400 - foldCount * 55), audioCtx.currentTime);
+                    osc1.frequency.exponentialRampToValueAtTime(900, audioCtx.currentTime + duration);
+                    osc2.frequency.setValueAtTime(Math.max(900, 3600 - foldCount * 75), audioCtx.currentTime);
+                    osc2.frequency.exponentialRampToValueAtTime(1300, audioCtx.currentTime + duration);
+
+                    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+                    osc1.connect(gain);
+                    osc2.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc1.start();
+                    osc2.start();
+                    osc1.stop(audioCtx.currentTime + duration);
+                    osc2.stop(audioCtx.currentTime + duration);
+                    return;
+                }
+
+                const duration = materialId === 'tissue' ? 0.18 : (materialId === 'hanji' ? 0.30 : 0.24);
+                const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+                }
+
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+
+                let baseFreq = 1800;
+                let qVal = 1.5;
+                let volume = 0.25;
+
+                if (materialId === 'tissue') {
+                    baseFreq = 2600;
+                    qVal = 0.8;
+                    volume = 0.16;
+                } else if (materialId === 'hanji') {
+                    baseFreq = 950;
+                    qVal = 2.2;
+                    volume = 0.32;
+                } else if (materialId === 'gallivan') {
+                    baseFreq = 1500;
+                    qVal = 3.0;
+                    volume = 0.24;
+                }
+
+                filter.frequency.value = Math.max(180, baseFreq - foldCount * 65);
+                filter.Q.value = qVal;
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                noise.start();
+            } catch (e) {}
+        }
+
+        function playChallengeAlertSound() {
+            if (!soundEnabled) return;
+            haptic([25, 40, 25]);
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(390, audioCtx.currentTime + 0.12);
+                gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.28);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.28);
+            } catch (e) {}
+        }
+
+        function playFailSound() {
+            if (!soundEnabled) return;
+            haptic([70, 40, 70]);
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(75, audioCtx.currentTime + 0.35);
+                gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.35);
+            } catch (e) {}
+        }
+
+        function playWorldRecordSound() {
+            if (!soundEnabled) return;
+            haptic([30, 50, 30, 50, 140]);
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, idx) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.value = freq;
+                    const startTime = audioCtx.currentTime + idx * 0.10;
+                    gain.gain.setValueAtTime(0.18, startTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.5);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.5);
+                });
+            } catch (e) {}
+        }
+
+        function playLimitCrashSound() {
+            if (!soundEnabled) return;
+            haptic([220, 60, 120]);
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(38, audioCtx.currentTime + 0.65);
+                gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.65);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.65);
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 2. 5가지 재질 데이터 & 극한 한계(18~26회) 정의
+        // ==========================================
+        const PAPER_MATERIALS = [
+            {
+                id: 'a4',
+                name: 'A4 복사용지',
+                thicknessMm: 0.10,
+                maxLimitFolds: 18,
+                youngsModulus: '3.5 GPa',
+                roughness: 0.85,
+                metalness: 0.05,
+                opacity: 1.0,
+                defaultColor: '#f8fafc',
+                trait: '한계 18회: C-O-C 공유결합 사슬 절단',
+                desc: '표준 사무용 펄프지 (0.10mm) · 한계 18회',
+                steps: [4, 7, 9, 11, 13, 15, 17, 18],
+                limitReport: {
+                    title: 'A4 복사용지 절대 한계: 18회 벽 충돌!',
+                    badge: 'A4 LIMIT: 18 FOLDS',
+                    principle: '셀룰로오스 공유결합(C-O-C 글리코시드 사슬) 절단 한계',
+                    explanation: '18회차(262,144겹, 총 두께 26.21m — 아파트 9층 높이)에 도달하면 최외곽 A4 용지가 반원 호를 그리며 돌아가는 데 필요한 곡률 변형률이 목재 펄프 셀룰로오스 분자의 공유결합 해리 에너지(약 350 kJ/mol)를 초과합니다. 어떠한 초고압이나 극저온 제어를 가해도 분자 사슬 자체가 끊어지며 붕괴하므로 18회가 A4 복사용지의 물리적 절대 한계입니다!'
+                }
+            },
+            {
+                id: 'hanji',
+                name: '전통 한지',
+                thicknessMm: 0.08,
+                maxLimitFolds: 20,
+                youngsModulus: '4.2 GPa',
+                roughness: 0.92,
+                metalness: 0.02,
+                opacity: 0.95,
+                defaultColor: '#f5efe6',
+                trait: '한계 20회: 미세피브릴 전단 및 수소결합 붕괴',
+                desc: '닥나무 장섬유 한지 (0.08mm) · 한계 20회',
+                steps: [4, 7, 9, 11, 14, 16, 18, 20],
+                limitReport: {
+                    title: '전통 한지 절대 한계: 20회 벽 충돌!',
+                    badge: 'HANJI LIMIT: 20 FOLDS',
+                    principle: '닥나무 결정질 미세피브릴 전단 파괴 및 수소결합 붕괴 한계',
+                    explanation: '20회차(1,048,576겹, 총 두께 83.89m — 28층 빌딩 높이)에서는 질긴 닥나무 인피섬유조차 결정질 미세피브릴(Microfibril) 내부의 수소결합 네트워크가 임계 전단 응력을 견디지 못합니다. 최외곽 장섬유 다발이 원주 길이 부족으로 동시 파단되며, 갤리반 방정식상 최소 필요 길이만 45,980km(지구 둘레 1.15바퀴)에 달해 물리적으로 더 이상 접을 수 없습니다!'
+                }
+            },
+            {
+                id: 'tissue',
+                name: '초박형 화장지',
+                thicknessMm: 0.04,
+                maxLimitFolds: 21,
+                youngsModulus: '0.15 GPa',
+                roughness: 0.96,
+                metalness: 0.0,
+                opacity: 0.88,
+                defaultColor: '#ffffff',
+                trait: '한계 21회: 나노섬유 통계적 결함 집중 파단',
+                desc: '초박형 2겹 엠보싱지 (0.04mm) · 한계 21회',
+                steps: [3, 6, 8, 11, 14, 17, 19, 21],
+                limitReport: {
+                    title: '초박형 화장지 절대 한계: 21회 벽 충돌!',
+                    badge: 'TISSUE LIMIT: 21 FOLDS',
+                    principle: '단일 셀룰로오스 나노섬유 통계적 결함 집중 및 인장 파단 한계',
+                    explanation: '0.04mm의 얇은 두께 덕분에 21회차(2,097,152겹, 총 두께 83.89m)까지 도달했으나, 화장지 특유의 느슨한 섬유 망상 구조 속에 존재하는 나노미터 단위의 미세 공극(결함)에 천문학적 인장 응력이 집중됩니다. 와이블(Weibull) 파괴 통계상 최외곽 1겹이 찢어질 확률이 100.00%에 수렴하여 21회가 절대 한계입니다!'
+                }
+            },
+            {
+                id: 'gallivan',
+                name: '1.2km 특수 롤지',
+                thicknessMm: 0.05,
+                maxLimitFolds: 23,
+                youngsModulus: '2.8 GPa',
+                roughness: 0.72,
+                metalness: 0.12,
+                opacity: 1.0,
+                defaultColor: '#e2e8f0',
+                trait: '한계 23회: 극한 곡률비 L/t 붕괴 및 전단 좌굴',
+                desc: '갤리반 2002 특수 롤지 (0.05mm) · 한계 23회',
+                steps: [3, 6, 9, 12, 15, 18, 21, 23],
+                limitReport: {
+                    title: '특수 롤지 절대 한계: 23회 벽 충돌!',
+                    badge: 'GALLIVAN LIMIT: 23 FOLDS',
+                    principle: '갤리반 극한 곡률비 L/t 붕괴 및 초고압 전단 좌굴 한계',
+                    explanation: '2002년 브리트니 갤리반의 기록(12회)을 무려 11단계나 뛰어넘은 23회차(8,388,608겹, 총 두께 419.43m — 롯데월드타워 80% 높이)! 갤리반 방정식에 따른 최소 필요 길이가 1,843,000km(지구에서 달까지 왕복 2.4회 거리)를 돌파하며, 종이 자체 중력 및 층간 전단 좌굴 임계점을 넘어 물질 구조가 유지되지 못합니다!'
+                }
+            },
+            {
+                id: 'gold',
+                name: '순금 금박지',
+                thicknessMm: 0.005,
+                maxLimitFolds: 26,
+                youngsModulus: '78.0 GPa',
+                roughness: 0.22,
+                metalness: 0.92,
+                opacity: 1.0,
+                defaultColor: '#fbbf24',
+                trait: '한계 26회: 금 원자 FCC 격자 간격 0.408nm 충돌',
+                desc: '초고연성 24K 금박 (0.005mm) · 한계 26회',
+                steps: [3, 6, 9, 11, 14, 17, 20, 23, 25, 26],
+                limitReport: {
+                    title: '순금 금박지 절대 한계: 26회 원자 벽 충돌!',
+                    badge: '24K ATOMIC LIMIT: 26 FOLDS',
+                    principle: '금 원자 FCC 결정 격자 간격(0.408nm) 충돌 및 파울리 배타 원리 반발',
+                    explanation: '인류 물리학의 정점, 26회차(67,108,864겹, 총 두께 335.54m — 63빌딩보다 85m 더 높음)! 0.005mm 순금박이 6,710만 겹 쌓이면서 내측 접힘 곡률 반경이 금(Au) 원자의 면심입방(FCC) 결정 격자 상수(0.408 나노미터) 수준까지 압축되었습니다. 파울리 배타 원리에 의한 전자구름 반발력이 작용해 원자핵 융합 직전의 상태에 도달하므로, 26회가 우주 물리 법칙상 절대 한계입니다!'
+                }
+            }
+        ];
+
+        // 8가지 색상 팔레트
+        const PAPER_COLORS = [
+            { name: '스노우 화이트', hex: '#f8fafc' },
+            { name: '전통 한지 미색', hex: '#f5efe6' },
+            { name: '크래프트 브라운', hex: '#c29b6e' },
+            { name: '파스텔 핑크', hex: '#f9a8d4' },
+            { name: '민트 그린', hex: '#6ee7b7' },
+            { name: '로열 골드', hex: '#fbbf24' },
+            { name: '딥 네이비', hex: '#3b82f6' },
+            { name: '라벤더 퍼플', hex: '#c084fc' }
+        ];
+
+        // ==========================================
+        // 3. 재질별 다단계 과학적 딴지 시나리오 (총 37개)
+        // ==========================================
+        const MATERIAL_CHALLENGES = {
+            // 1. A4 복사용지 (4, 7, 9, 11, 13, 15, 17 -> 한계 18)
+            a4: {
+                4: {
+                    npcName: '김펄프 제지공학자',
+                    npcAvatar: '👩‍🔬',
+                    badge: 'A4 4회차: 스프링백 현상',
+                    title: '"A4 용지가 용수철처럼 다시 펴집니다!"',
+                    desc: '16겹이 되면서 목재 펄프 셀룰로오스의 탄성 복원력(Springback)이 누적되었습니다. 접힌 모서리의 소성 변형이 부족해 각도가 45도 이상 들뜹니다!',
+                    formula: '탄성 복원 응력 σ = E · ε (영률 E = 3.5 GPa)',
+                    options: [
+                        { text: '💅 강철 본폴더(Bone Folder)로 접힌 축을 강하게 긁어 소성 변형 유도', correct: true, equip: '고강도 본폴더 소성 압착', feedback: '국부 항복 응력을 초과하는 압력으로 영구 주름을 만들었습니다!' },
+                        { text: '💧 분무기로 물을 뿌려 종이를 눅눅하게 만들기', correct: false, feedback: '수소 결합이 끊어지며 A4 용지가 펄프 죽처럼 흐물흐물해졌습니다!' },
+                        { text: '📚 국어사전 한 권 올려놓고 10초 기다리기', correct: false, feedback: '정적 하중만으로는 펄프 섬유의 탄성 한계를 넘지 못합니다!' }
+                    ]
+                },
+                7: {
+                    npcName: '닥터 딴지 (물리학 박사)',
+                    npcAvatar: '🧐',
+                    badge: 'A4 7회차: 짧은 섬유질 파단',
+                    title: '"128겹! A4 용지의 짧은 펄프 섬유가 찢어집니다!"',
+                    desc: 'A4 복사용지는 섬유 길이가 1~2mm로 매우 짧습니다. 7회차 곡률 반경이 작아지면서 바깥쪽 표면에 인장 응력이 집중되어 쩍 갈라집니다!',
+                    formula: '인장 변형률 ε = t / (2R + t)',
+                    options: [
+                        { text: '📏 단방향 접기 전환 + 외곽 장력 보강 가이드', correct: true, equip: '단방향 장력 분산 가이드', feedback: '응력 집중을 한 축으로 분산시켜 짧은 펄프의 파단을 막았습니다!' },
+                        { text: '💪 양손으로 끝을 잡고 힘껏 잡아당기며 접기', correct: false, feedback: '인장 강도 한계 초과! A4 용지 바깥층이 찢어졌습니다!' },
+                        { text: '✂️ 두꺼워진 모서리 부분을 가위로 살짝 도려내기', correct: false, feedback: '종이를 훼손하면 물리 실험 데이터 무효입니다!' }
+                    ]
+                },
+                9: {
+                    npcName: '유압프레스 아저씨',
+                    npcAvatar: '👷‍♂️',
+                    badge: 'A4 9회차: 공기층 폭발 경고',
+                    title: '"512겹! 종이 사이 공기가 압축되어 부풀어 오릅니다!"',
+                    desc: '0.1mm 두께가 512겹 쌓여 5.12cm가 되었습니다. 종이 틈새의 미세 공기층이 단열 압축되면서 반발 압력이 폭증합니다!',
+                    formula: '보일의 법칙: P₁V₁ = P₂V₂ (체적 감소에 따른 내부 기압 급등)',
+                    options: [
+                        { text: '🌌 대형 진공 챔버(Vacuum Chamber)에서 공기 탈기 후 1차 압착', correct: true, equip: '진공 챔버 탈기 시스템', feedback: '층간 공기를 99.9% 제거하여 진공 밀착 상태를 만들었습니다!' },
+                        { text: '🔨 쇠망치로 중앙을 세게 내리쳐 공기 빼기', correct: false, feedback: '충격파로 인해 512겹 종이가 옆으로 터져 나갔습니다!' },
+                        { text: '🔥 헤어드라이어로 가열해 공기 날려보내기', correct: false, feedback: '샤를의 법칙으로 공기가 팽창해 종이 블록이 풍선처럼 부풀었습니다!' }
+                    ]
+                },
+                11: {
+                    npcName: '최역학 기계공학 교수',
+                    npcAvatar: '👨‍🏫',
+                    badge: 'A4 11회차: 굽힘 모멘트 한계',
+                    title: '"2,048겹(20.48cm)! 통나무를 구부리는 것과 같습니다!"',
+                    desc: '단면 두께가 20cm를 넘어 단면2차모멘트(I)가 기하급수적으로 커졌습니다. 사람의 악력(400N)으로는 1도조차 구부릴 수 없습니다!',
+                    formula: '굽힘 응력 σ = M·y / I (I = b·h³ / 12)',
+                    options: [
+                        { text: '🏗️ 10톤급 산업용 유압 프레스(Hydraulic Press)로 정밀 V-벤딩', correct: true, equip: '10톤 산업용 유압 V-벤더', feedback: '파스칼의 원리 가동! 10톤의 유압이 2,048겹 A4 블록을 정확히 180도 접었습니다!' },
+                        { text: '🚗 승용차 바퀴로 종이 위를 밟고 지나가기', correct: false, feedback: '접히는 축이 고정되지 않아 종이가 타이어에 말려 찢어졌습니다!' },
+                        { text: '🏋️ 역도 선수 3명이 동시에 올라타기', correct: false, feedback: '하중이 고르게 전달되지 않아 한쪽으로 찌그러졌습니다!' }
+                    ]
+                },
+                13: {
+                    npcName: '기네스 공식 심판관',
+                    npcAvatar: '🏆',
+                    badge: 'A4 13회차: 세계 신기록 관문!',
+                    title: '"8,192겹(81.92cm)! 인류 최초의 13번째 접기 도전!"',
+                    desc: '2002년 브리트니 갤리반의 기록(12회)을 넘어서는 역사적 순간입니다. 강철 빔 수준의 굽힘 저항을 뚫고 세계 신기록을 세우세요!',
+                    formula: '임계 토크 τ = r × F (고밀도 적층 복합판 굽힘 한계)',
+                    options: [
+                        { text: '❄️ 액체질소(-196°C) 극저온 처리 후 50톤 유압 브레이크 성형', correct: true, equip: '극저온-50톤 복합 성형기', feedback: '13회 세계 신기록 달성! 하지만 여기서 멈추지 않고 물리적 한계까지 계속 갑니다!' },
+                        { text: '⚡ 고전압 전류를 흘려보내 섬유질 연화시키기', correct: false, feedback: '건조한 종이는 절연체입니다! 스파크가 튀어 불이 붙었습니다!' },
+                        { text: '🚜 불도저 두 대로 양쪽에서 밀어붙이기', correct: false, feedback: '정밀 각도 제어 실패로 8,192겹 블록이 튕겨 나갔습니다!' }
+                    ]
+                },
+                15: {
+                    npcName: '고분자 화학 연구소장',
+                    npcAvatar: '🧬',
+                    badge: 'A4 15회차: 리그닌 매트릭스 취성 파괴',
+                    title: '"32,768겹(3.28m)! 단층 건물 높이의 종이 벽이 부서집니다!"',
+                    desc: '두께가 3.28m에 달해 접히는 안쪽은 극심한 압축으로, 바깥쪽은 인장으로 펄프 내 리그닌(Lignin) 결합이 유리처럼 깨지려 합니다!',
+                    formula: '리그닌 유리전이온도 제어: T_g 하강에 의한 점탄성 유동 유도',
+                    options: [
+                        { text: '♨️ 210°C 무산소 질소 분위기 열간 압연(Hot-Rolling)으로 리그닌 연화', correct: true, equip: '무산소 210°C 열간 압연기', feedback: '발화 없이 리그닌만 부드럽게 연화시켜 3.28m 거대 블록을 접어냈습니다!' },
+                        { text: '💧 고압 세척기로 물을 뿌려 부드럽게 만들기', correct: false, feedback: '3만 겹의 펄프가 거대한 종이죽 산사태로 무너졌습니다!' },
+                        { text: '🔨 대형 크레인 쇠공으로 내리쳐 접기', correct: false, feedback: '운동 에너지가 열과 파단 에너지로 바뀌며 블록이 산산조각 났습니다!' }
+                    ]
+                },
+                17: {
+                    npcName: '양자 재료물리학자',
+                    npcAvatar: '⚛️',
+                    badge: 'A4 17회차: 거시적 전단 응력 폭주',
+                    title: '"131,072겹(13.11m)! 아파트 5층 높이의 A4 거탑입니다!"',
+                    desc: '이제 A4 용지 블록이 아파트 5층 높이(13.1m)입니다! 바깥쪽 층이 180도 돌아가려면 무려 41미터의 추가 호 길이가 필요해 섬유가 비명을 지릅니다!',
+                    formula: '초고압 등방성 정수압 성형 (HIP: Hot Isostatic Pressing)',
+                    options: [
+                        { text: '🛸 초고압 등방성 정수압 프레스 + 펨토초 레이저 미세 응력 완화', correct: true, equip: '초고압 정수압 & 레이저 완화기', feedback: '믿을 수 없습니다!! 13.1m 높이의 A4 용지 블록을 17회 접는 데 성공했습니다!' },
+                        { text: '🚀 로켓 부스터를 한쪽 끝에 달아 점화하기', correct: false, feedback: '추력 불균형으로 13m 종이 거탑이 성층권으로 발사되었습니다!' },
+                        { text: '🧲 초전도 자석으로 종이 양끝을 당기기', correct: false, feedback: '셀룰로오스는 비자성체라 미동도 하지 않습니다!' }
+                    ]
+                }
+            },
+
+            // 2. 전통 한지 (4, 7, 9, 11, 14, 16, 18 -> 한계 20)
+            hanji: {
+                4: {
+                    npcName: '한지 무형문화재 장인',
+                    npcAvatar: '🧓',
+                    badge: '한지 4회차: 닥나무 장섬유 고마찰',
+                    title: '"닥나무 섬유가 너무 질겨서 서로 엉켜 붙습니다!"',
+                    desc: '전통 한지는 펄프보다 5배 이상 긴 닥나무 인피섬유가 그물처럼 얽혀 있어 층간 마찰 계수가 매우 높습니다.',
+                    formula: '정지 마찰력 f_s = μ_s · N',
+                    options: [
+                        { text: '🌿 황촉규 뿌리 천연 닥풀(점액질) 미세 코팅으로 층간 윤활', correct: true, equip: '천연 황촉규 닥풀 윤활막', feedback: '닥풀이 섬유 사이를 매끄럽게 윤활해 주름 없이 접혔습니다!' },
+                        { text: '🛢️ 기계용 구리스를 잔뜩 바르기', correct: false, feedback: '기름이 스며들어 섬유가 썩고 종이가 시커멓게 변했습니다!' },
+                        { text: '🪵 사포로 한지 표면을 갈아내기', correct: false, feedback: '닥나무 장섬유가 끊어지며 고유 강도가 사라졌습니다!' }
+                    ]
+                },
+                7: {
+                    npcName: '기후환경 물리학자',
+                    npcAvatar: '💧',
+                    badge: '한지 7회차: 흡습 팽윤 현상',
+                    title: '"128겹! 한지가 공기 중 수분을 빨아들여 부풀어 오릅니다!"',
+                    desc: '흡습성이 뛰어난 한지 섬유질이 수분을 머금어 팽윤(Swelling)하면서 두께가 1.4배로 늘어났습니다!',
+                    formula: '흡습 팽창률 Δt / t₀ = β · ΔRH',
+                    options: [
+                        { text: '🌡️ 습도 5% 제습 챔버에서 60°C 원적외선 열풍 건조', correct: true, equip: '저습 원적외선 건조 시스템', feedback: '섬유 속 자유수를 제거하여 한지가 다시 팽팽하고 얇아졌습니다!' },
+                        { text: '❄️ 냉동실에 넣어 수분을 얼려버리기', correct: false, feedback: '물이 얼면서 부피가 9% 팽창해 섬유 조직이 파괴되었습니다!' },
+                        { text: '🧂 소금을 뿌려 삼투압으로 물기 빼기', correct: false, feedback: '소금 결정이 한지 사이에 끼어 종이에 구멍이 뚫렸습니다!' }
+                    ]
+                },
+                9: {
+                    npcName: '전통 공예 과학자',
+                    npcAvatar: '🔨',
+                    badge: '한지 9회차: 장섬유 탄성 반발',
+                    title: '"512겹! 닥나무 섬유가 강철 스프링처럼 튕겨 오릅니다!"',
+                    desc: '512겹의 닥나무 섬유가 서로 얽혀 굽힘 반발력이 폭증했습니다. 섬유 간 공극을 없애고 밀도를 높여야 합니다!',
+                    formula: '도침(Do-chim) 효과: 충격 압착에 의한 섬유 치밀화',
+                    options: [
+                        { text: '🪵 전통 "도침(다듬이질)" 원리를 응용한 고빈도 공압 해머링 압착', correct: true, equip: '고빈도 공압 도침 장치', feedback: '수천 번의 정밀 타격으로 섬유 조직이 치밀해지며 두께가 절반으로 줄었습니다!' },
+                        { text: '✂️ 접히는 모서리 섬유를 칼로 살짝 긋기', correct: false, feedback: '장섬유가 잘리면서 한지의 인장 강도가 무너졌습니다!' },
+                        { text: '🧱 벽돌을 올려놓고 하루 동안 방치하기', correct: false, feedback: '정적 압력만으로는 얽힌 닥나무 섬유의 탄성을 이길 수 없습니다!' }
+                    ]
+                },
+                11: {
+                    npcName: '고분자 열역학자',
+                    npcAvatar: '♨️',
+                    badge: '한지 11회차: 고밀도 섬유층 경화',
+                    title: '"2,048겹! 도침으로 다져진 한지가 참나무 판자처럼 단단합니다!"',
+                    desc: '밀도가 극도로 높아진 2,048겹 한지 블록을 그냥 구부리면 바깥쪽 섬유가 끊어집니다!',
+                    formula: '과열 스팀에 의한 유리전이온도(Tg) 하강',
+                    options: [
+                        { text: '🌫️ 120°C 과열 건증기(Superheated Steam) 순간 가소화 후 벤딩', correct: true, equip: '과열 건증기 열가소화 벤더', feedback: '순간적인 열과 습기로 섬유를 유연하게 만든 뒤 완벽히 접어냈습니다!' },
+                        { text: '🔥 토치 불꽃으로 직접 가열해 부드럽게 만들기', correct: false, feedback: '한지 겉면이 탄화되어 재로 변해버렸습니다!' },
+                        { text: '🧪 강산성 용액을 발라 섬유 녹이기', correct: false, feedback: '산 가수분해로 한지가 흔적도 없이 녹아버렸습니다!' }
+                    ]
+                },
+                14: {
+                    npcName: '나노 셀룰로오스 학회장',
+                    npcAvatar: '🔬',
+                    badge: '한지 14회차: 세계기록 돌파 후 나노 피브릴 저항!',
+                    title: '"16,384겹(1.31m)! 세계 기록은 깼지만 닥나무 피브릴이 버팁니다!"',
+                    desc: '이미 13회 세계 신기록을 넘어섰습니다! 이제 두께 1.31m의 한지 블록 내부 피브릴이 서로 잠겨(Interlocking) 움직이지 않습니다!',
+                    formula: '초임계 이산화탄소(scCO₂) 유체 침투에 의한 분자 윤활',
+                    options: [
+                        { text: '🫧 초임계 유체(scCO₂) 침투 가소화 + 100톤 서보 프레스', correct: true, equip: '초임계 유체 분자 윤활 프레스', feedback: '초임계 유체가 나노 틈새까지 스며들어 14회 돌파에 성공했습니다!' },
+                        { text: '🚜 굴착기 두 대로 양쪽에서 눌러 접기', correct: false, feedback: '정밀 제어 실패로 16,384겹 한지 블록이 뒤틀렸습니다!' },
+                        { text: '🌊 바닷물에 담가 염분으로 유연하게 만들기', correct: false, feedback: '염분 결정과 수분이 섬유 조직을 붕괴시켰습니다!' }
+                    ]
+                },
+                16: {
+                    npcName: '초고압 지구물리학자',
+                    npcAvatar: '🌋',
+                    badge: '한지 16회차: 맨틀 상부 압력급 압축 저항!',
+                    title: '"65,536겹(5.24m)! 2층 건물 높이의 고밀도 한지 암반입니다!"',
+                    desc: '65,536겹의 닥나무 섬유가 압축되며 화강암 수준의 압축 강도를 띱니다. 일반 프레스로는 프레스 강판이 먼저 휘어집니다!',
+                    formula: '탄화텅스텐-다이아몬드 복합 앤빌 초고압 성형',
+                    options: [
+                        { text: '💎 다중 앤빌 초고압 장치(Multi-Anvil Press) + 극저온 응력 분산', correct: true, equip: '다중 다이아몬드 앤빌 프레스', feedback: '5.24m 높이의 초고밀도 한지 블록을 16회 접는 기적을 이루었습니다!' },
+                        { text: '💣 소형 폭약의 폭발 압력으로 한 번에 접기', correct: false, feedback: '충격파로 한지 표면이 탄화되며 산산조각 났습니다!' },
+                        { text: '⚡ 레이저로 접히는 축의 절반을 태워 얇게 만들기', correct: false, feedback: '종이를 절단하거나 태우면 실험 규칙 위반입니다!' }
+                    ]
+                },
+                18: {
+                    npcName: '전 세계 물리학회 위원장',
+                    npcAvatar: '🏛️',
+                    badge: '한지 18회차: 최종 임계 전단 시험!',
+                    title: '"262,144겹(20.97m)! 아파트 7층 높이의 한지 거탑!"',
+                    desc: '20.97m 높이! 닥나무 장섬유의 한계에 거의 다다랐습니다. 최외곽 층의 전단 변형을 막아내면 19회를 넘어 20회 절대 한계에 도전할 수 있습니다!',
+                    formula: '자기유변유체(MR Fluid) 등방 지지 및 극한 벤딩',
+                    options: [
+                        { text: '🧲 자기유변유체(MR Fluid) 등방 지지 챔버 내 초정밀 유압 벤딩', correct: true, equip: '자기유변유체 등방 지지 벤더', feedback: '경이롭습니다!! 20.97m 한지 거탑이 무너지지 않고 18회 접기에 성공했습니다!' },
+                        { text: '🌪️ 초강력 제트 엔진 바람으로 밀어 접기', correct: false, feedback: '20m 높이의 종이 탑이 도시 밖으로 날아가 버렸습니다!' },
+                        { text: '🔥 용광로 열기로 녹여서 구부리기', correct: false, feedback: '한지가 모두 재로 변해버렸습니다!' }
+                    ]
+                }
+            },
+
+            // 3. 초박형 화장지 (3, 6, 8, 11, 14, 17, 19 -> 한계 21)
+            tissue: {
+                3: {
+                    npcName: '정전기 연구원',
+                    npcAvatar: '⚡',
+                    badge: '화장지 3회차: 쿨롱 정전기 반발',
+                    title: '"화장지가 손에 달라붙고 서로 밀어냅니다!"',
+                    desc: '0.04mm의 극도로 가벼운 화장지가 마찰로 인해 마이너스 전하를 띠어 중력보다 정전기 반발력이 커졌습니다!',
+                    formula: '쿨롱의 법칙: F = k · |q₁q₂| / r²',
+                    options: [
+                        { text: '🔌 산업용 이오나이저(Ionizer) 제전기로 양·음이온 중화', correct: true, equip: '고정밀 이오나이저 제전기', feedback: '표면 전하가 즉시 중화되어 화장지가 차분하게 가라앉았습니다!' },
+                        { text: '🌬️ 선풍기를 틀어 바람으로 눌러주기', correct: false, feedback: '화장지가 선풍기 바람에 날아가 실험실 천장에 붙었습니다!' },
+                        { text: '🧤 털장갑을 끼고 손으로 쓸어내리기', correct: false, feedback: '마찰 대전이 심해져 장갑에 영구적으로 달라붙었습니다!' }
+                    ]
+                },
+                6: {
+                    npcName: '나노 섬유공학자',
+                    npcAvatar: '🔬',
+                    badge: '화장지 6회차: 극저 인장강도 파단',
+                    title: '"64겹! 화장지 결(Grain) 방향이 찢어지려 합니다!"',
+                    desc: '화장지는 부드러움을 위해 섬유 결합력이 극도로 낮습니다. 접히는 모서리의 미세 마찰만으로도 펄프 조직이 찢어집니다!',
+                    formula: '파단 응력 σ_UTS ≈ 1.2 MPa',
+                    options: [
+                        { text: '🧪 초박막 나노 셀룰로오스 마이크로 겔 미스트 코팅', correct: true, equip: '나노 셀룰로오스 보강 코팅', feedback: '두께 변화 없이 섬유 간 수소 결합력만 10배 강화했습니다!' },
+                        { text: '🧴 일반 풀을 듬뿍 발라 두껍게 만들기', correct: false, feedback: '수분 때문에 화장지가 즉시 녹아내려 구멍이 뚫렸습니다!' },
+                        { text: '📏 자로 세게 문질러 주름 잡기', correct: false, feedback: '자의 모서리에 걸려 64겹 화장지가 두 동강 났습니다!' }
+                    ]
+                },
+                8: {
+                    npcName: '공기역학 박사',
+                    npcAvatar: '🌪️',
+                    badge: '화장지 8회차: 공기 포켓 부풀어 오름',
+                    title: '"256겹! 화장지가 에어백처럼 둥글게 부풀었습니다!"',
+                    desc: '엠보싱 요철 사이에 갇힌 공기 때문에 누르면 옆으로 공기가 밀려나며 종이 위치가 틀어집니다!',
+                    formula: 'Darcy의 법칙 Q = -kA(ΔP/μL)',
+                    options: [
+                        { text: '🌌 저압 진공 챔버(Vacuum Chamber) 서서히 감압 탈기', correct: true, equip: '슬로우 감압 진공 챔버', feedback: '파열을 막으며 엠보싱 사이 공기를 완벽히 뺐습니다!' },
+                        { text: '👊 주먹으로 퍽 쳐서 공기 빼기', correct: false, feedback: '화장지 한가운데가 뻥 뚫리며 솜사탕처럼 찢어졌습니다!' },
+                        { text: '📌 바늘로 수십 군데 구멍 뚫기', correct: false, feedback: '화장지가 바늘 구멍을 따라 전부 찢어져 버렸습니다!' }
+                    ]
+                },
+                11: {
+                    npcName: '초음파 공학자',
+                    npcAvatar: '📡',
+                    badge: '화장지 11회차: 엠보싱 공극 반발',
+                    title: '"2,048겹! 엠보싱 돌기들이 쿠션처럼 튕겨 오릅니다!"',
+                    desc: '수천 겹의 엠보싱 요철이 스프링 매트리스처럼 작용해 유압으로 눌러도 다시 부풀어 오릅니다!',
+                    formula: '초음파 진동 에너지 E = ½ρA²ω²',
+                    options: [
+                        { text: '🔊 20kHz 초음파 진동 압축기(Ultrasonic Welder)로 섬유 재배열', correct: true, equip: '20kHz 초음파 미세 압축기', feedback: '초음파 진동이 엠보싱 돌기를 무너뜨려 매끈하게 압착했습니다!' },
+                        { text: '🔥 다리미 최고 온도로 꾹 눌러 다리기', correct: false, feedback: '발화점이 낮은 화장지가 순식간에 타버렸습니다!' },
+                        { text: '💦 물을 뿌려 숨 죽이기', correct: false, feedback: '2,048겹 화장지가 거대한 휴지 뭉치 반죽으로 변했습니다!' }
+                    ]
+                },
+                14: {
+                    npcName: '로보틱스 제어 센터장',
+                    npcAvatar: '🤖',
+                    badge: '화장지 14회차: 세계기록 돌파 후 나노 장력 한계!',
+                    title: '"16,384겹(65.5cm)! 최외곽 1겹은 여전히 0.04mm 화장지입니다!"',
+                    desc: '이미 13회 세계 신기록은 돌파했습니다! 하지만 내부는 단단한데 최외곽 1겹이 0.08N 이상의 장력만 받아도 찢어집니다!',
+                    formula: '최외곽 임계 장력 T_max < 0.08 N/mm',
+                    options: [
+                        { text: '🦾 나노 힘센서 탑재 미세 장력 제어 로봇(Micro-Tension Robot) 투입', correct: true, equip: '나노 힘센서 정밀 접기 로봇', feedback: '0.01N 단위로 장력을 제어하며 14회 접기에 성공했습니다!' },
+                        { text: '🏗️ 10톤 유압 프레스로 한 번에 쾅 찍어 누르기', correct: false, feedback: '전단 응력으로 최외곽 화장지 층이 전부 찢어져 날아갔습니다!' },
+                        { text: '🧲 전자석으로 양쪽을 끌어당겨 접기', correct: false, feedback: '화장지는 반자성체라 자석에 전혀 반응하지 않습니다!' }
+                    ]
+                },
+                17: {
+                    npcName: '점탄성 유변학자',
+                    npcAvatar: '⏳',
+                    badge: '화장지 17회차: 점탄성 크리프(Creep) 붕괴',
+                    title: '"131,072겹(5.24m)! 2층 높이 화장지 탑이 자체 무게로 주저앉습니다!"',
+                    desc: '부드러운 화장지 섬유가 5.24m 높이로 쌓이자 하단부가 시간에 따라 서서히 찌그러지는 크리프(Creep) 변형이 발생했습니다!',
+                    formula: '점탄성 크리프 변형률 ε(t) = σ₀ / E(t)',
+                    options: [
+                        { text: '❄️ 극저온 아르곤 기체 냉각(-150°C)으로 분자 열운동 동결 후 성형', correct: true, equip: '극저온 아르곤 동결 성형기', feedback: '섬유 분자의 열운동을 멈춰 강성을 확보하고 17회를 돌파했습니다!' },
+                        { text: '🎈 헬륨 풍선을 수백 개 매달아 무게 줄이기', correct: false, feedback: '풍선 줄이 화장지를 파고들며 5m 탑이 두 동강 났습니다!' },
+                        { text: '🧴 접착제 스프레이를 겉면에 두껍게 뿌리기', correct: false, feedback: '표면 장력 수축으로 외곽 화장지가 찢어졌습니다!' }
+                    ]
+                },
+                19: {
+                    npcName: '양자 진공 공학자',
+                    npcAvatar: '🌌',
+                    badge: '화장지 19회차: 절대 한계 직전 마지막 관문!',
+                    title: '"524,288겹(20.97m)! 공기 분자 충돌마저 화장지를 찢습니다!"',
+                    desc: '20.97m 높이! 접는 순간 주변 공기의 점성 저항(항력)만으로도 최외곽 0.04mm 화장지가 찢어질 위기입니다!',
+                    formula: '초고진공(UHV < 10⁻⁹ Torr) 무저항 전자기 부양 벤딩',
+                    options: [
+                        { text: '🛰️ 초고진공(UHV) 챔버 내 음향 부양(Acoustic Levitation) 보조 성형', correct: true, equip: '초고진공 음향 부양 벤더', feedback: '대단합니다!! 진공과 음향 부양으로 무접촉 성형에 성공해 20회를 눈앞에 두었습니다!' },
+                        { text: '💨 대형 송풍기로 공기를 불어넣어 받쳐주기', correct: false, feedback: '난류 소용돌이에 휘말려 52만 겹 화장지가 눈보라처럼 흩날렸습니다!' },
+                        { text: '🏗️ 철골 비계를 세워 화장지 옆면 고정하기', correct: false, feedback: '마찰 때문에 화장지가 철골에 걸려 찢어졌습니다!' }
+                    ]
+                }
+            },
+
+            // 4. 1.2km 특수 롤지 (3, 6, 9, 12, 15, 18, 21 -> 한계 23)
+            gallivan: {
+                3: {
+                    npcName: '장력 제어 엔지니어',
+                    npcAvatar: '🎛️',
+                    badge: '특수 롤지 3회차: 1.2km 거대 관성 모멘트',
+                    title: '"종이가 너무 길어서 끝부분이 따라오질 못합니다!"',
+                    desc: '종이 자체의 무게와 공기 저항 때문에 한쪽을 접으면 반대편 끝에서 장력 불균형이 발생합니다!',
+                    formula: '관성 모멘트 I = ∫ r² dm',
+                    options: [
+                        { text: '⚙️ 다중 서보 모터 텐션 컨트롤러로 전 구간 장력 동기화', correct: true, equip: '다중 서보 텐션 컨트롤러', feedback: '전 구간의 장력을 0.1N 오차 이내로 제어하며 깔끔하게 접었습니다!' },
+                        { text: '🏃 트랙터로 종이 끝을 매달고 전력 질주하기', correct: false, feedback: '과도한 가속도로 인해 롤지 중간이 뚝 끊어졌습니다!' },
+                        { text: '✂️ 너무 기니까 절반만 잘라서 시작하기', correct: false, feedback: '길이가 줄어들면 극한 접기에 도달할 수 없습니다!' }
+                    ]
+                },
+                6: {
+                    npcName: '열유체역학 연구원',
+                    npcAvatar: '🌡️',
+                    badge: '특수 롤지 6회차: 고속 마찰열 축적',
+                    title: '"수백 미터의 종이가 스치면서 마찰열이 150°C까지 치솟습니다!"',
+                    desc: '64겹의 긴 종이가 빠르게 겹쳐지며 접촉면에서 엄청난 마찰열이 발생해 열수축이 일어납니다!',
+                    formula: '마찰 발열량 Q = μ · F_n · v · t',
+                    options: [
+                        { text: '❄️ 내부 수냉식 액체 냉각 가이드 롤러 가동', correct: true, equip: '액체 냉각 가이드 롤러', feedback: '마찰열을 즉시 흡수하여 종이의 열변형을 완벽히 차단했습니다!' },
+                        { text: '🧯 이산화탄소 소화기를 종이 위에 분사하기', correct: false, feedback: '결로 현상이 생겨 종이가 물에 젖어 찢어졌습니다!' },
+                        { text: '⏸️ 접을 때마다 3시간씩 식혔다 진행하기', correct: false, feedback: '대기 중 습기를 흡수해 종이가 부풀어 올랐습니다!' }
+                    ]
+                },
+                9: {
+                    npcName: '브리트니 갤리반 (2002 기록 보유자)',
+                    npcAvatar: '👩‍🎓',
+                    badge: '특수 롤지 9회차: 손실 길이 누적',
+                    title: '"접히는 둥근 부분에서 종이 길이가 엄청나게 소모되고 있어요!"',
+                    desc: '512겹! 반으로 접을 때마다 바깥쪽 종이가 반원을 그리며 돌아가야 하므로 유효 길이가 급격히 줄어듭니다!',
+                    formula: '브리트니 갤리반 방정식: L = (πt / 6)(2ⁿ + 4)(2ⁿ - 1)',
+                    options: [
+                        { text: '📡 초음파 미세 스코어링으로 굽힘 반경 R 최소화', correct: true, equip: '초음파 미세 스코어링 장치', feedback: '접히는 축의 곡률 반경을 극한으로 줄여 손실 길이를 40% 절약했습니다!' },
+                        { text: '💪 종이를 양쪽으로 강하게 잡아당겨 길이를 늘리기', correct: false, feedback: '탄성 한계를 넘어 종이 섬유가 파단되었습니다!' },
+                        { text: '🧴 접착제로 끝부분을 미리 고정해 두기', correct: false, feedback: '층간 길이 차이를 흡수하지 못해 종이가 우글거리며 터졌습니다!' }
+                    ]
+                },
+                12: {
+                    npcName: '기네스 세계기록 공식 심판관',
+                    npcAvatar: '📋',
+                    badge: '특수 롤지 12회차: 2002년 기록 타이!',
+                    title: '"4,096겹! 2002년 브리트니 갤리반의 기록과 동률입니다!"',
+                    desc: '여기까지가 인류가 도달했던 12회의 벽입니다. 나노 압연으로 두께 t를 줄여 13번째 세계 신기록의 문을 여세요!',
+                    formula: '잔여 유효 길이 L_rem > π · t · 2¹²',
+                    options: [
+                        { text: '🔬 나노 두께 정밀 압연(Nano-Rolling)으로 종이 두께 t 압축', correct: true, equip: '나노 두께 정밀 압연기', feedback: '두께 t를 줄여 갤리반 방정식의 필요 길이 자체를 단축시켰습니다! 다음은 13회 세계 신기록!' },
+                        { text: '📏 종이 끝부분을 살짝 접어 길이 맞추기', correct: false, feedback: '적층 수가 불균일해져 기록이 무효화됩니다!' },
+                        { text: '🙏 이대로 12회 공동 1위로 만족하고 멈추기', correct: false, feedback: '우리의 목표는 물리적 절대 한계까지 가는 것입니다!' }
+                    ]
+                },
+                15: {
+                    npcName: '자기부상 철도 공학자',
+                    npcAvatar: '🚄',
+                    badge: '특수 롤지 15회차: 초장거리 이송 마찰 한계',
+                    title: '"32,768겹(1.64m)! 수십 km에 달하는 잔여 롤지 마찰이 폭주합니다!"',
+                    desc: '이미 13회 세계 신기록을 세웠습니다! 이제 남은 종이 길이가 수십 km에 달해 롤러 마찰만으로도 종이가 찢어집니다!',
+                    formula: '초전도 자기부상(Maglev) 무접촉 가이드 레일',
+                    options: [
+                        { text: '🧲 초전도 자기부상(Maglev) 무마찰 가이드 시스템 가동', correct: true, equip: '초전도 자기부상 무마찰 레일', feedback: '마찰 계수 0.0000! 종이가 공중에 뜬 채 매끄럽게 접혔습니다!' },
+                        { text: '🛢️ 실험실 바닥에 식용유를 부어 미끄럽게 하기', correct: false, feedback: '기름에 젖은 종이가 미끄러지며 엉켜버렸습니다!' },
+                        { text: '🚁 헬리콥터 여러 대로 종이를 공중에 띄우기', correct: false, feedback: '프로펠러 하강풍 때문에 롤지가 갈기갈기 찢어졌습니다!' }
+                    ]
+                },
+                18: {
+                    npcName: '나노 복합소재 박사',
+                    npcAvatar: '🧬',
+                    badge: '특수 롤지 18회차: 극한 인장-압축 비대칭',
+                    title: '"262,144겹(13.11m)! 안쪽은 뭉개지고 바깥쪽은 찢어집니다!"',
+                    desc: '두께 13.11m! 중립축(Neutral Axis)을 기준으로 바깥쪽 인장 변형이 특수 롤지의 파단 연신율을 초과했습니다!',
+                    formula: '초고분자량 폴리에틸렌(UHMWPE) 나노 위스커 계면 보강',
+                    options: [
+                        { text: '🕸️ UHMWPE 나노 위스커 기상 증착으로 외곽 인장 강도 50배 보강', correct: true, equip: 'UHMWPE 나노 기상 증착기', feedback: '방탄 섬유급 인장 강도를 부여해 18회 접기에 성공했습니다!' },
+                        { text: '🔥 화염방사기로 바깥쪽을 달궈 늘어나게 하기', correct: false, feedback: '특수 롤지가 순식간에 전소되었습니다!' },
+                        { text: '🔨 유압 해머로 안쪽을 두드려 찌그러뜨리기', correct: false, feedback: '내부 좌굴로 인해 13m 블록이 반으로 꺾여 부러졌습니다!' }
+                    ]
+                },
+                21: {
+                    npcName: '천체물리학 & 역학 위원장',
+                    npcAvatar: '🪐',
+                    badge: '특수 롤지 21회차: 소행성급 굽힘 토크!',
+                    title: '"2,097,152겹(104.86m)! 아파트 35층 높이의 거대 종이 산맥!"',
+                    desc: '두께가 무려 104.86미터! 갤리반 방정식상 필요 길이만 46만 km(지구~달 거리 초과)입니다. 23회 절대 한계까지 단 두 걸음 남았습니다!',
+                    formula: '자기유체역학(MHD) 플라즈마 쿠션 초고압 벤딩',
+                    options: [
+                        { text: '⚡ 자기유체역학(MHD) 플라즈마 쿠션 + 초고압 동기화 벤더', correct: true, equip: 'MHD 플라즈마 쿠션 벤더', feedback: '경이롭습니다!! 104.8m 높이의 특수 롤지 블록을 21회 접는 데 성공했습니다!' },
+                        { text: '🌊 거대 쓰나미 수압으로 밀어서 접기', correct: false, feedback: '수분에 닿자마자 200만 겹 종이가 붕괴했습니다!' },
+                        { text: '🏗️ 타워크레인 10대로 당겨서 접기', correct: false, feedback: '크레인 붐대가 먼저 부러지며 실패했습니다!' }
+                    ]
+                }
+            },
+
+            // 5. 순금 금박지 (3, 6, 9, 11, 14, 17, 20, 23, 25 -> 한계 26)
+            gold: {
+                3: {
+                    npcName: '표면물리학 박사',
+                    npcAvatar: '✨',
+                    badge: '금박지 3회차: 반데르발스 자가 융착',
+                    title: '"순금박끼리 닿자마자 한 덩어리로 달라붙습니다!"',
+                    desc: '0.005mm 순금박은 표면이 너무 매끄러워 맞닿는 순간 원자 간 인력으로 융착되어 버립니다!',
+                    formula: '반데르발스 인력 F_vdW = -A·R / (6·d²)',
+                    options: [
+                        { text: '🧴 초미세 나노 실리콘 이형제(Release Agent) 분자막 도포', correct: true, equip: '나노 실리콘 이형 분자막', feedback: '두께 1nm의 이형막이 금 원자 간의 직접 결합을 차단했습니다!' },
+                        { text: '💦 수돗물을 뿌려 달라붙지 않게 하기', correct: false, feedback: '물의 표면장력 때문에 얇은 금박이 뭉쳐서 금구슬이 되었습니다!' },
+                        { text: '🌬️ 입으로 불어서 떼어내기', correct: false, feedback: '0.005mm 금박이 입김에 찢어지며 금가루가 되었습니다!' }
+                    ]
+                },
+                6: {
+                    npcName: '금속재료공학 교수',
+                    npcAvatar: '⚒️',
+                    badge: '금박지 6회차: 금속 가공 경화',
+                    title: '"64겹! 금박이 구리판처럼 뻣뻣하게 굳어버렸습니다!"',
+                    desc: '반복 굽힘으로 결정 격자 내부에 전위(Dislocation)가 축적되어 단단해지고 부서지기 쉬워집니다!',
+                    formula: '항복 강도 상승: σ_y = σ₀ + k · √ρ',
+                    options: [
+                        { text: '🔥 400°C 진공 전기로에서 어닐링(풀림 열처리)으로 재결정 유도', correct: true, equip: '400°C 진공 어닐링 열처리로', feedback: '재결정을 통해 내부 응력이 해소되고 순금의 부드러운 연성이 돌아왔습니다!' },
+                        { text: '❄️ 액체질소에 넣어 차갑게 식히기', correct: false, feedback: '저온에서는 전위 이동이 억제되어 금박이 유리처럼 깨져버렸습니다!' },
+                        { text: '🔨 망치로 두드려서 펴주기', correct: false, feedback: '냉간 가공이 추가되어 가공 경화가 더욱 심각해졌습니다!' }
+                    ]
+                },
+                9: {
+                    npcName: '박막 역학 연구원',
+                    npcAvatar: '📐',
+                    badge: '금박지 9회차: 미세 주름 및 좌굴',
+                    title: '"512겹! 접을 때 금박 표면에 수만 개의 미세 주름이 잡힙니다!"',
+                    desc: '압축 응력을 받는 안쪽 금박이 평면을 유지하지 못하고 주글주글하게 좌굴(Wrinkling)됩니다!',
+                    formula: '임계 좌굴 응력 σ_cr = [π²E / 12(1-ν²)] · (t / b)²',
+                    options: [
+                        { text: '⚡ 정전기 인력 평탄화 롤러로 균일하게 당기며 접기', correct: true, equip: '정전기 평탄화 텐션 롤러', feedback: '정전기장으로 금박을 유리판처럼 팽팽하게 잡아당겨 주름 없이 접었습니다!' },
+                        { text: '📏 플라스틱 자로 세게 긁어 주름 펴기', correct: false, feedback: '무른 순금 표면에 깊은 스크래치가 나며 찢어졌습니다!' },
+                        { text: '🧲 자석 롤러로 금박을 눌러 펴기', correct: false, feedback: '금(Au)은 자석에 붙지 않는 반자성 금속입니다!' }
+                    ]
+                },
+                11: {
+                    npcName: '고진공 야금학자',
+                    npcAvatar: '🛸',
+                    badge: '금박지 11회차: 냉간 압접(Cold Welding) 위험',
+                    title: '"2,048겹! 압력을 가하자 금박층이 통째로 용접되어 버립니다!"',
+                    desc: '강하게 누르면 계면에서 열 없이도 금속끼리 하나로 합쳐지는 냉간 압접이 일어납니다!',
+                    formula: '냉간 압접 임계 압력 P_cw',
+                    options: [
+                        { text: '🧪 불활성 아르곤 가스 분위기 + 저온 미세 압연 제어', correct: true, equip: '아르곤 불활성 저온 압연기', feedback: '아르곤 기체층이 계면 확산을 억제해 2,048겹의 독립된 층을 지켜냈습니다!' },
+                        { text: '🔥 1,064°C 이상으로 가열해 부드럽게 접기', correct: false, feedback: '1,064°C는 금의 녹는점입니다! 금박이 녹아 금괴가 되었습니다!' },
+                        { text: '🧱 무거운 쇳덩이로 꾹 눌러 놓기', correct: false, feedback: '냉간 압접이 진행되어 한 덩어리로 붙어버렸습니다!' }
+                    ]
+                },
+                14: {
+                    npcName: '초전도 전자기학 박사',
+                    npcAvatar: '🧲',
+                    badge: '금박지 14회차: 세계기록 돌파 후 고밀도 금블록 성형!',
+                    title: '"16,384겹(8.19cm)! 이미 13회 세계 신기록을 돌파했습니다!"',
+                    desc: '밀도 19.3 g/cm³의 순금 블록! 기계식 프레스가 닿으면 표면에 압흔이 남고 냉간 압접이 발생합니다. 비접촉 성형이 필요합니다!',
+                    formula: '로렌츠 힘 전자기 성형 (EMF): F = J × B',
+                    options: [
+                        { text: '⚡ 초전도 코일 펄스 전자기 성형(EMF)으로 비접촉 180도 벤딩', correct: true, equip: '초전도 펄스 전자기 성형기', feedback: '금의 높은 전기전도도를 이용한 와전류 반발력으로 흠집 없이 접었습니다!' },
+                        { text: '🧪 왕수(질산+염산)를 살짝 발라 모서리 연화시키기', correct: false, feedback: '왕수는 금을 녹이는 용액입니다! 금박이 녹아내렸습니다!' },
+                        { text: '🔨 쇠망치로 모서리를 두드려 직각 만들기', correct: false, feedback: '순금이 옆으로 퍼지며 납작하게 찌그러졌습니다!' }
+                    ]
+                },
+                17: {
+                    npcName: '나노 야금학 석학',
+                    npcAvatar: '🔬',
+                    badge: '금박지 17회차: 결정립계 슬라이딩 임계점',
+                    title: '"131,072겹(65.5cm)! 순금 블록의 질량이 수십 톤에 육박합니다!"',
+                    desc: '두께 65.5cm의 초고밀도 금블록! 일반 소성 변형으로는 바깥층 금박이 얇아지며 끊어집니다. 초소성(Superplasticity) 유동을 유도해야 합니다!',
+                    formula: '결정립계 초소성 유동: ε̇ = A · (σ / G)ⁿ · (b / d)ᵖ',
+                    options: [
+                        { text: '✨ 나노 결정립 미세화 + 350°C 등온 초소성 성형(SPF)', correct: true, equip: '등온 초소성 유동 성형기', feedback: '순금이 꿀처럼 매끄럽게 늘어나며 131,072겹 접기에 성공했습니다!' },
+                        { text: '❄️ 절대영도 근처로 냉각해 망치로 치기', correct: false, feedback: '극저온 취성으로 금블록에 균열이 발생했습니다!' },
+                        { text: '🏗️ 일반 유압 프레스로 최대 압력 가하기', correct: false, feedback: '층간 냉간 압접이 일어나 금덩어리로 융합되었습니다!' }
+                    ]
+                },
+                20: {
+                    npcName: '고에너지 물리학자',
+                    npcAvatar: '💫',
+                    badge: '금박지 20회차: 100만 겹 돌파!',
+                    title: '"1,048,576겹(5.24m)! 2층 건물 높이의 순금 거탑입니다!"',
+                    desc: '드디어 100만 겹(2²⁰)을 돌파했습니다! 두께 5.24m의 순금 블록을 접으려면 원자 배열이 흐트러지지 않도록 격자 단위로 제어해야 합니다!',
+                    formula: '단결정 에피택셜 격자 정렬 & 자기 쿠션 성형',
+                    options: [
+                        { text: '🛸 고자기장 자기 부양 쿠션 + 레이저 격자 어닐링 동기화', correct: true, equip: '고자기장 격자 정렬 벤더', feedback: '1,048,576겹의 순금 금박이 완벽한 결정 배열을 유지하며 접혔습니다!' },
+                        { text: '🚀 로켓 추력으로 한쪽 벽면을 밀어붙이기', correct: false, feedback: '거대한 금탑이 기울어지며 실험실을 뚫고 추락했습니다!' },
+                        { text: '🌊 수압 프레스로 물의 압력 가하기', correct: false, feedback: '수압 한계를 넘어 펌프가 폭발했습니다!' }
+                    ]
+                },
+                23: {
+                    npcName: '양자 고체물리학자',
+                    npcAvatar: '⚛️',
+                    badge: '금박지 23회차: 나노미터 곡률 반경 진입!',
+                    title: '"8,388,608겹(41.94m)! 아파트 14층 높이의 순금 피라미드!"',
+                    desc: '41.94m 높이! 내측 접힘 축의 곡률 반경이 수십 나노미터로 줄어들어 양자 터널링에 의한 전위 슬립이 발생합니다!',
+                    formula: '양자 전위 터널링 억제: 밀리켈빈(mK) 극저온 양자 제어',
+                    options: [
+                        { text: '❄️ 희석 냉동기(10 mK) 극저온 양자 전위 고정 + 초고압 EMF', correct: true, equip: '10mK 양자 전위 고정 벤더', feedback: '양자 터널링까지 제어하며 838만 겹 접기에 성공했습니다! 원자 한계까지 단 3단계!' },
+                        { text: '🔥 플라즈마 토치로 접히는 선 가열하기', correct: false, feedback: '41m 순금 탑이 거대한 용암처럼 녹아내렸습니다!' },
+                        { text: '⚡ 초고압 전류를 흘려보내기', correct: false, feedback: '줄 발열로 인해 순금박이 기화되어 버렸습니다!' }
+                    ]
+                },
+                25: {
+                    npcName: '노벨 물리학상 위원회 의장',
+                    npcAvatar: '👑',
+                    badge: '금박지 25회차: 원자 격자 한계 직전!',
+                    title: '"33,554,432겹(167.77m)! 남산서울타워에 육박하는 순금 거탑!"',
+                    desc: '3,355만 겹, 높이 167.77미터! 내측 접힘 반경이 1나노미터(금 원자 2.5개 크기)에 도달했습니다. 원자 한계(26회) 직전의 마지막 관문입니다!',
+                    formula: '원자간 퍼텐셜 제어: Lennard-Jones 퍼텐셜 우물 안정화',
+                    options: [
+                        { text: '🌌 원자력 현미경(AFM) 나노 팁 배열 + 초전도 자기장 동기 성형', correct: true, equip: 'AFM 원자 배열 동기 성형기', feedback: '신의 영역입니다!! 167.7m 순금 거탑을 25회 접었습니다! 이제 대망의 26회 원자 벽에 도전하세요!' },
+                        { text: '💥 핵융합 플라즈마 압력으로 밀어 접기', correct: false, feedback: '금 원자핵이 반응하며 방사성 수은으로 변해버렸습니다!' },
+                        { text: '🏗️ 초대형 유압 실린더 1,000개 동시 가동', correct: false, feedback: '기계적 진동 오차로 원자 격자가 붕괴했습니다!' }
+                    ]
+                }
+            }
+        };
+
+        // ==========================================
+        // 4. 게임 상태 머신 변수
+        // ==========================================
+        const state = {
+            folds: 0,
+            material: PAPER_MATERIALS[0],
+            colorHex: PAPER_COLORS[0].hex,
+            isAnimating: false,
+            autoFolding: false,
+            worldRecordCelebrated: false,
+            limitReached: false,
+            solvedChallenges: new Set(),
+            currentEquipment: null,
+            pendingMaterial: null,
+            webglAvailable: true,
+            width: 6.0,
+            depth: 6.0,
+            thickness: 0.04
+        };
+
+        // ==========================================
+        // 5. Three.js 3D 씬 초기화 및 동적 카메라 제어
+        // ==========================================
+        let scene, camera, renderer, controls;
+        let paperGroup, staticMesh, foldingPivot, foldingMesh;
+        let gridHelper, confettiParticles = [];
+
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+            try {
+                if (typeof THREE === 'undefined') {
+                    throw new Error('Three.js 라이브러리를 불러오지 못했습니다.');
+                }
+
+                scene = new THREE.Scene();
+
+                camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.set(7.5, 6.5, 8.5);
+
+                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                container.appendChild(renderer.domElement);
+
+                if (typeof THREE.OrbitControls !== 'undefined') {
+                    controls = new THREE.OrbitControls(camera, renderer.domElement);
+                    controls.enableDamping = true;
+                    controls.dampingFactor = 0.06;
+                    controls.minDistance = 2.0;
+                    controls.maxDistance = 65;
+                }
+
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.62);
+                scene.add(ambientLight);
+
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.88);
+                dirLight.position.set(10, 20, 12);
+                dirLight.castShadow = true;
+                dirLight.shadow.mapSize.width = 1024;
+                dirLight.shadow.mapSize.height = 1024;
+                scene.add(dirLight);
+
+                const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.48);
+                rimLight.position.set(-12, 8, -12);
+                scene.add(rimLight);
+
+                gridHelper = new THREE.GridHelper(32, 32, 0x3b82f6, 0x1e293b);
+                gridHelper.position.y = -0.02;
+                scene.add(gridHelper);
+
+                paperGroup = new THREE.Group();
+                scene.add(paperGroup);
+
+                buildPaperMeshes();
+                window.addEventListener('resize', onWindowResize);
+            } catch (err) {
+                console.warn('WebGL 초기화 실패, 안전 모드로 전환합니다:', err);
+                state.webglAvailable = false;
+                container.classList.add('hidden');
+                document.getElementById('webgl-fallback').classList.remove('hidden');
+            }
+        }
+
+        function createPaperMaterial() {
+            return new THREE.MeshStandardMaterial({
+                color: new THREE.Color(state.colorHex),
+                roughness: state.material.roughness,
+                metalness: state.material.metalness,
+                transparent: state.material.opacity < 1.0,
+                opacity: state.material.opacity,
+                side: THREE.DoubleSide
+            });
+        }
+
+        function buildPaperMeshes() {
+            if (!state.webglAvailable || !paperGroup) return;
+
+            while (paperGroup.children.length > 0) {
+                paperGroup.remove(paperGroup.children[0]);
+            }
+
+            const mat = createPaperMaterial();
+            const edgeMat = new THREE.LineBasicMaterial({
+                color: 0x0f172a,
+                transparent: true,
+                opacity: state.folds >= 5 ? 0.55 : 0.25
+            });
+
+            const geo = new THREE.BoxGeometry(state.width, state.thickness, state.depth);
+            staticMesh = new THREE.Mesh(geo, mat);
+            staticMesh.position.y = state.thickness / 2;
+            staticMesh.castShadow = true;
+            staticMesh.receiveShadow = true;
+
+            const edges = new THREE.EdgesGeometry(geo);
+            staticMesh.add(new THREE.LineSegments(edges, edgeMat));
+            paperGroup.add(staticMesh);
+
+            if (state.folds >= 4) {
+                addLayerStripes(staticMesh, state.width, state.thickness, state.depth);
+            }
+
+            // 적층 높이가 커지면 카메라 타겟과 거리를 부드럽게 자동 조정
+            if (controls && camera) {
+                const targetY = Math.min(state.thickness * 0.45, 14);
+                controls.target.set(0, targetY, 0);
+                const desiredDist = Math.max(10.5, state.thickness * 1.85 + 6.5);
+                const currentDist = camera.position.distanceTo(controls.target);
+                if (desiredDist > currentDist) {
+                    const dir = camera.position.clone().sub(controls.target).normalize();
+                    camera.position.copy(controls.target).add(dir.multiplyScalar(Math.min(desiredDist, 55)));
+                }
+            }
+        }
+
+        function addLayerStripes(mesh, w, h, d) {
+            const stripeCount = Math.min(state.folds * 2, 34);
+            const stripeMat = new THREE.LineBasicMaterial({
+                color: 0x334155,
+                transparent: true,
+                opacity: 0.48
+            });
+            for (let i = 1; i < stripeCount; i++) {
+                const y = -h / 2 + (h / stripeCount) * i;
+                const pts = [
+                    new THREE.Vector3(-w / 2, y, -d / 2),
+                    new THREE.Vector3(w / 2, y, -d / 2),
+                    new THREE.Vector3(w / 2, y, d / 2),
+                    new THREE.Vector3(-w / 2, y, d / 2),
+                    new THREE.Vector3(-w / 2, y, -d / 2)
+                ];
+                const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+                mesh.add(new THREE.Line(lineGeo, stripeMat));
+            }
+        }
+
+        // 180도 접기 3D 애니메이션 (자동 연속 접기 시 속도 가속)
+        function animateFold3D(onComplete) {
+            state.isAnimating = true;
+            updateUIControls();
+
+            playPaperFoldSound(state.folds + 1, state.material.id);
+
+            const foldAlongX = (state.folds % 2 === 0);
+            const duration = state.autoFolding ? 210 : 480;
+
+            if (!state.webglAvailable || !paperGroup) {
+                setTimeout(() => {
+                    finalizeFoldLogic(foldAlongX, onComplete);
+                }, duration);
+                return;
+            }
+
+            const mat = createPaperMaterial();
+            const edgeMat = new THREE.LineBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.35 });
+
+            paperGroup.remove(staticMesh);
+
+            const halfW = foldAlongX ? state.width / 2 : state.width;
+            const halfD = foldAlongX ? state.depth : state.depth / 2;
+            const h = state.thickness;
+
+            const geoStatic = new THREE.BoxGeometry(halfW, h, halfD);
+            staticMesh = new THREE.Mesh(geoStatic, mat);
+            staticMesh.position.set(
+                foldAlongX ? -halfW / 2 : 0,
+                h / 2,
+                foldAlongX ? 0 : -halfD / 2
+            );
+            staticMesh.castShadow = true;
+            staticMesh.receiveShadow = true;
+            staticMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geoStatic), edgeMat));
+            paperGroup.add(staticMesh);
+
+            foldingPivot = new THREE.Group();
+            foldingPivot.position.set(0, h, 0);
+            paperGroup.add(foldingPivot);
+
+            const geoFold = new THREE.BoxGeometry(halfW, h, halfD);
+            foldingMesh = new THREE.Mesh(geoFold, mat);
+            foldingMesh.position.set(
+                foldAlongX ? halfW / 2 : 0,
+                -h / 2,
+                foldAlongX ? 0 : halfD / 2
+            );
+            foldingMesh.castShadow = true;
+            foldingMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geoFold), edgeMat));
+            foldingPivot.add(foldingMesh);
+
+            const startTime = performance.now();
+
+            function step(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const ease = progress < 0.5
+                    ? 2 * progress * progress
+                    : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+
+                const angle = ease * Math.PI;
+                if (foldAlongX) {
+                    foldingPivot.rotation.z = angle;
+                } else {
+                    foldingPivot.rotation.x = -angle;
+                }
+
+                if (progress < 1) {
+                    requestAnimationFrame(step);
+                } else {
+                    finalizeFoldLogic(foldAlongX, onComplete);
+                }
+            }
+            requestAnimationFrame(step);
+        }
+
+        function finalizeFoldLogic(foldAlongX, onComplete) {
+            state.folds += 1;
+            if (foldAlongX) {
+                state.width /= 2;
+            } else {
+                state.depth /= 2;
+            }
+            // 26회까지도 3D 뷰어에 멋지게 표시되도록 시각적 두께 증가율 조절
+            state.thickness *= 1.38;
+
+            if (Math.max(state.width, state.depth) < 1.3) {
+                state.width *= 1.55;
+                state.depth *= 1.55;
+            }
+
+            buildPaperMeshes();
+            state.isAnimating = false;
+            updateDashboard();
+            updateUIControls();
+
+            if (onComplete) onComplete();
+        }
+
+        function spawnConfetti() {
+            if (!state.webglAvailable || !scene) return;
+            const colors = [0xfbbf24, 0x3b82f6, 0xec4899, 0x10b981, 0xa855f7];
+            const geo = new THREE.PlaneGeometry(0.22, 0.14);
+            for (let i = 0; i < 140; i++) {
+                const mat = new THREE.MeshBasicMaterial({
+                    color: colors[i % colors.length],
+                    side: THREE.DoubleSide
+                });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(
+                    (Math.random() - 0.5) * 16,
+                    5 + Math.random() * 12,
+                    (Math.random() - 0.5) * 16
+                );
+                mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+                mesh.userData = {
+                    vy: -0.035 - Math.random() * 0.04,
+                    rx: (Math.random() - 0.5) * 0.1,
+                    ry: (Math.random() - 0.5) * 0.1
+                };
+                scene.add(mesh);
+                confettiParticles.push(mesh);
+            }
+        }
+
+        function fitCameraToViewport() {
+            if (!state.webglAvailable || !camera || !renderer) return;
+            const w = window.innerWidth, h = window.innerHeight;
+            const aspect = w / h;
+            camera.aspect = aspect;
+            // 세로로 긴 화면에서는 시야각을 넓혀 종이가 잘리지 않게 한다
+            camera.fov = aspect < 1 ? Math.min(68, 45 + (1 - aspect) * 42) : 45;
+            let shiftY = 0;
+            if (isMobileUI()) {
+                const hud = document.getElementById('mobile-hud');
+                const dock = document.getElementById('dock');
+                const top = hud ? hud.getBoundingClientRect().bottom : 0;
+                const bottom = dock ? dock.getBoundingClientRect().top + 24 : h;
+                shiftY = (top + bottom) / 2 - h / 2;   // 비어 있는 영역의 중심 - 화면 중심
+            }
+            if (Math.abs(shiftY) > 1) camera.setViewOffset(w, h, 0, -shiftY, w, h);
+            else camera.clearViewOffset();
+            camera.updateProjectionMatrix();
+        }
+
+        // 모바일 UI 높이를 CSS 변수로 공유 (토스트·배너 위치) + 카메라 다시 맞춤
+        function syncMobileLayout() {
+            const root = document.documentElement.style;
+            const dock = document.getElementById('dock');
+            const hud = document.getElementById('mobile-hud');
+            root.setProperty('--dock-h', (dock ? dock.offsetHeight : 0) + 'px');
+            root.setProperty('--hud-bottom', ((hud && isMobileUI()) ? hud.getBoundingClientRect().bottom : 0) + 'px');
+            fitCameraToViewport();
+        }
+
+        function onWindowResize() {
+            if (state.webglAvailable && renderer) renderer.setSize(window.innerWidth, window.innerHeight);
+            syncMobileLayout();
+            updateUIControls();
+        }
+
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+            if (!state.webglAvailable || !renderer || !scene || !camera) return;
+
+            if (controls) controls.update();
+
+            if (paperGroup && !state.isAnimating) {
+                paperGroup.rotation.y += 0.0022;
+            }
+
+            confettiParticles.forEach(p => {
+                p.position.y += p.userData.vy;
+                p.rotation.x += p.userData.rx;
+                p.rotation.y += p.userData.ry;
+                if (p.position.y < 0) p.position.y = 14;
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        // ==========================================
+        // 6. 물리 데이터 계산 & 대시보드 UI 업데이트
+        // ==========================================
+        function formatThickness(mm) {
+            if (mm < 1) return `${mm.toFixed(3)} mm`;
+            if (mm < 10) return `${mm.toFixed(2)} mm`;
+            if (mm < 1000) return `${(mm / 10).toFixed(2)} cm`;
+            const meters = mm / 1000;
+            if (meters < 1000) return `${meters.toFixed(2)} m`;
+            return `${(meters / 1000).toFixed(2)} km`;
+        }
+
+        function getThicknessAnalogy(mm) {
+            if (mm <= 0.15) return '머리카락 한 올 두께';
+            if (mm <= 0.6) return '손톱 두께';
+            if (mm <= 2.5) return '100원 동전 / 신용카드 두께';
+            if (mm <= 9.0) return '스마트폰 두께';
+            if (mm <= 40.0) return '두꺼운 전공 서적 1권';
+            if (mm <= 180.0) return '백과사전 3권 쌓은 높이';
+            if (mm <= 600.0) return '강아지 한 마리 키';
+            if (mm <= 1750.0) return '성인 평균 키 높이';
+            if (mm <= 6000.0) return '2층 단독주택 높이';
+            if (mm <= 30000.0) return '아파트 9~10층 높이';
+            if (mm <= 90000.0) return '아파트 30층 마천루 높이';
+            if (mm <= 260000.0) return '여의도 63빌딩 (249m) 육박!';
+            if (mm <= 560000.0) return '롯데월드타워 (555m) 영역!';
+            return '부르즈 할리파 & 성층권 도약!';
+        }
+
+        // 브리트니 갤리반 방정식: L = (π * t / 6) * (2^n + 4) * (2^n - 1)
+        function calculateGallivanLength(t_mm, n) {
+            if (n === 0) return '0.00 m';
+            const twoPowN = Math.pow(2, n);
+            const lengthMm = (Math.PI * t_mm / 6) * (twoPowN + 4) * (twoPowN - 1);
+            const lengthM = lengthMm / 1000;
+            if (lengthM < 1) return `${(lengthM * 100).toFixed(1)} cm`;
+            if (lengthM < 1000) return `${lengthM.toFixed(2)} m`;
+            const lengthKm = lengthM / 1000;
+            if (lengthKm < 100000) return `${lengthKm.toLocaleString(undefined, { maximumFractionDigits: 1 })} km`;
+            const lightSec = lengthKm / 299792.458;
+            if (lightSec >= 1) {
+                return `${(lengthKm / 10000).toFixed(1)}만 km (광속 ${lightSec.toFixed(2)}초)`;
+            }
+            return `${(lengthKm / 10000).toFixed(1)}만 km`;
+        }
+
+        function updateDashboard() {
+            const layers = Math.pow(2, state.folds);
+            const realThicknessMm = state.material.thicknessMm * layers;
+
+            document.getElementById('stat-folds').textContent = state.folds;
+            document.getElementById('stat-max-folds').textContent = `/ 한계 ${state.material.maxLimitFolds}회`;
+            document.getElementById('stat-layers').textContent = `${layers.toLocaleString()}겹`;
+            document.getElementById('stat-thickness').textContent = formatThickness(realThicknessMm);
+            document.getElementById('stat-analogy').textContent = getThicknessAnalogy(realThicknessMm);
+            document.getElementById('stat-gallivan').textContent = calculateGallivanLength(state.material.thicknessMm, state.folds);
+
+            document.getElementById('stat-mat-name').textContent = state.material.name;
+            document.getElementById('stat-mat-modulus').textContent = `영률: ${state.material.youngsModulus}`;
+            document.getElementById('stat-mat-trait').textContent = state.material.trait;
+
+            // 다단계 로드맵 및 마지막 절대 한계 벽 표시
+            const roadmapEl = document.getElementById('roadmap-list');
+            roadmapEl.innerHTML = '';
+            state.material.steps.forEach(stepNum => {
+                const isLimitStep = (stepNum === state.material.maxLimitFolds);
+                const isSolved = state.solvedChallenges.has(stepNum);
+                const isNext = (state.folds + 1 === stepNum && !state.limitReached);
+                const tag = document.createElement('span');
+
+                if (isLimitStep) {
+                    tag.className = `text-[10px] font-mono-num px-1.5 py-0.5 rounded border ${
+                        state.limitReached
+                            ? 'bg-rose-600/40 border-rose-400 text-rose-200 font-black'
+                            : isNext
+                                ? 'bg-rose-500/30 border-rose-400 text-rose-200 font-black animate-pulse'
+                                : 'bg-rose-950/60 border-rose-500/40 text-rose-300 font-bold'
+                    }`;
+                    tag.textContent = `⚛️${stepNum}한계`;
+                } else {
+                    tag.className = `text-[10px] font-mono-num px-1.5 py-0.5 rounded border ${
+                        isSolved
+                            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300 font-bold'
+                            : isNext
+                                ? 'bg-amber-500/25 border-amber-400 text-amber-200 font-bold animate-pulse'
+                                : 'bg-slate-900/70 border-slate-700 text-slate-400'
+                    }`;
+                    tag.textContent = isSolved ? `✓${stepNum}회` : `${stepNum}회`;
+                }
+                roadmapEl.appendChild(tag);
+            });
+
+            // 상태 배지
+            const badge = document.getElementById('badge-status');
+            if (state.limitReached) {
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/30 text-rose-300 border border-rose-400/40';
+                badge.textContent = '물리 한계 도달';
+            } else if (state.folds >= 13) {
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/25 text-amber-300 border border-amber-400/40';
+                badge.textContent = '세계신기록 돌파중!';
+            } else if (state.folds === 12) {
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300';
+                badge.textContent = '세계기록 타이!';
+            } else if (state.folds >= 7) {
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300';
+                badge.textContent = '초고압 영역';
+            } else {
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300';
+                badge.textContent = '안정적';
+            }
+            updateMobileHudAndBest(layers, realThicknessMm);
+        }
+
+        const BEST_STORAGE_KEY = 'origami3d.best';
+        function updateMobileHudAndBest(layers, realThicknessMm) {
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            set('hud-folds', state.folds);
+            set('hud-layers', `${layers.toLocaleString()}겹`);
+            set('hud-thick', formatThickness(realThicknessMm));
+            set('hud-analogy', getThicknessAnalogy(realThicknessMm));
+            const badge = document.getElementById('badge-status');
+            const hudStatus = document.getElementById('hud-status');
+            if (badge && hudStatus) {
+                hudStatus.className = badge.className + ' shrink-0';
+                hudStatus.textContent = badge.textContent;
+            }
+            // 재질별 최고 기록 (이 기기 브라우저에 저장)
+            let bests = {};
+            try { bests = JSON.parse(localStorage.getItem(BEST_STORAGE_KEY) || '{}') || {}; } catch (e) { bests = {}; }
+            const prev = bests[state.material.id] || 0;
+            if (state.folds > prev) {
+                bests[state.material.id] = state.folds;
+                try { localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(bests)); } catch (e) { /* 저장 불가 환경 */ }
+            }
+            const best = Math.max(prev, state.folds);
+            set('stat-best', best > 0 ? `${best}회 / 한계 ${state.material.maxLimitFolds}회` : '아직 없음');
+        }
+
+        function updateUIControls() {
+            const btnFold = document.getElementById('btn-fold');
+            const btnFoldText = document.getElementById('btn-fold-text');
+            const btnAuto = document.getElementById('btn-auto');
+            const btnAutoText = document.getElementById('btn-auto-text');
+
+            const compact = isMobileUI();   // 모바일에서는 버튼 글자를 짧게
+            if (state.limitReached) {
+                btnFold.disabled = true;
+                btnFoldText.textContent = compact ? `⚛️ ${state.material.maxLimitFolds}회 한계 도달` : `⚛️ ${state.material.maxLimitFolds}회 절대 한계 도달 완료`;
+                btnAuto.disabled = true;
+                btnAutoText.textContent = compact ? '한계 도달' : '물리적 한계 도달';
+            } else if (state.autoFolding) {
+                btnFold.disabled = true;
+                btnFoldText.textContent = compact ? `접는 중 ${state.folds}회` : `연속 접기 진행 중... (${state.folds}회)`;
+                btnAuto.disabled = false;
+                btnAutoText.textContent = compact ? '⏹ 멈춤' : '⏹ 자동 접기 일시정지';
+            } else if (state.isAnimating) {
+                btnFold.disabled = true;
+                btnFoldText.textContent = '접는 중...';
+                btnAuto.disabled = true;
+            } else {
+                btnFold.disabled = false;
+                btnAuto.disabled = false;
+                const nextFold = state.folds + 1;
+                if (nextFold === state.material.maxLimitFolds) {
+                    btnFoldText.textContent = compact ? `⚛️ ${nextFold}회 한계 도전!` : `⚛️ ${nextFold}회 물리적 절대 한계 도전!`;
+                } else if (nextFold === 13) {
+                    btnFoldText.textContent = compact ? '🏆 13회 세계 신기록!' : '🏆 13번째 세계 신기록 돌파!';
+                } else {
+                    btnFoldText.textContent = compact ? `접기 ${nextFold}회차` : `극한 1회 접기 (${nextFold}회차)`;
+                }
+                btnAutoText.textContent = compact ? '자동 접기' : '다음 딴지까지 자동 연속 접기';
+            }
+
+            const equipBar = document.getElementById('equipment-bar');
+            if (state.currentEquipment) {
+                equipBar.classList.remove('hidden');
+                document.getElementById('equipment-name').textContent = state.currentEquipment;
+            } else {
+                equipBar.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // 7. 접기 실행, 자동 연속 접기, 딴지 모달 & 한계 벽 충돌
+        // ==========================================
+        function toggleAutoFold() {
+            if (state.limitReached) return;
+            if (state.autoFolding) {
+                state.autoFolding = false;
+                updateUIControls();
+                return;
+            }
+            state.autoFolding = true;
+            updateUIControls();
+            handleFoldClick();
+        }
+
+        function handleFoldClick() {
+            if (state.isAnimating || state.limitReached) return;
+
+            const nextFold = state.folds + 1;
+
+            // 1. 재질의 절대 물리 한계 횟수 도달 체크 -> 상세 과학 분석 모달 표시!
+            if (nextFold >= state.material.maxLimitFolds) {
+                state.autoFolding = false;
+                triggerPhysicalLimitWall();
+                return;
+            }
+
+            // 2. 해당 회차에 과학적 딴지 시나리오가 있고 아직 미해결인 경우 -> 딴지 모달 오픈
+            const currentMatChallenges = MATERIAL_CHALLENGES[state.material.id] || {};
+            if (currentMatChallenges[nextFold] && !state.solvedChallenges.has(nextFold)) {
+                state.autoFolding = false;
+                updateUIControls();
+                openChallengeModal(nextFold);
+                return;
+            }
+
+            // 3. 이상 없으면 1회 접기 실행
+            executeFold();
+        }
+
+        function executeFold() {
+            animateFold3D(() => {
+                // 12회 타이 알림
+                if (state.folds === 12) {
+                    showToast(`🔥 [${state.material.name}] 2002년 브리트니 갤리반의 12회 기록과 동률! 다음은 세계 신기록!`);
+                }
+                // 13회 세계 신기록 달성 시 논스톱 황금 배너만 띄우고 게임은 절대 멈추지 않음!
+                if (state.folds === 13 && !state.worldRecordCelebrated) {
+                    state.worldRecordCelebrated = true;
+                    playWorldRecordSound();
+                    spawnConfetti();
+                    const banner = document.getElementById('world-record-banner');
+                    banner.classList.remove('hidden');
+                    document.getElementById('header-badge-num').textContent = '13+';
+                    document.getElementById('record-chip').textContent = '🏆 세계 신기록 달성! 한계 돌파중';
+                }
+
+                // 자동 연속 접기 모드라면 다음 딴지나 한계 벽까지 계속 진행
+                if (state.autoFolding && !state.limitReached) {
+                    setTimeout(() => {
+                        if (state.autoFolding) handleFoldClick();
+                    }, 90);
+                }
+            });
+        }
+
+        function triggerPhysicalLimitWall() {
+            state.limitReached = true;
+            state.autoFolding = false;
+            closeSheet();
+            playLimitCrashSound();
+
+            // 화면 흔들림 효과
+            document.body.classList.remove('animate-shake');
+            void document.body.offsetWidth;
+            document.body.classList.add('animate-shake');
+
+            updateDashboard();
+            updateUIControls();
+
+            const layers = Math.pow(2, state.folds);
+            const nextLayers = Math.pow(2, state.material.maxLimitFolds);
+            const currentThicknessMm = state.material.thicknessMm * layers;
+            const report = state.material.limitReport;
+
+            document.getElementById('limit-title').textContent = report.title;
+            document.getElementById('limit-badge').textContent = report.badge;
+            document.getElementById('limit-material').textContent = `${state.material.name} (${state.material.thicknessMm}mm)`;
+            document.getElementById('limit-folds').textContent = `${state.folds}회 성공 → ${state.material.maxLimitFolds}회 벽 (${nextLayers.toLocaleString()}겹) 충돌`;
+            document.getElementById('limit-thickness').textContent = formatThickness(currentThicknessMm);
+            document.getElementById('limit-length').textContent = calculateGallivanLength(state.material.thicknessMm, state.material.maxLimitFolds);
+            document.getElementById('limit-principle').textContent = report.principle;
+            document.getElementById('limit-explanation').textContent = report.explanation;
+
+            const modal = document.getElementById('limit-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function openChallengeModal(step) {
+            closeSheet();
+            playChallengeAlertSound();
+            const currentMatChallenges = MATERIAL_CHALLENGES[state.material.id];
+            const data = currentMatChallenges[step];
+            const modal = document.getElementById('challenge-modal');
+            const card = document.getElementById('challenge-card');
+            const feedback = document.getElementById('challenge-feedback');
+
+            feedback.classList.add('hidden');
+            card.classList.remove('animate-shake');
+
+            document.getElementById('npc-avatar').textContent = data.npcAvatar;
+            document.getElementById('npc-name').textContent = data.npcName;
+            document.getElementById('challenge-step-badge').textContent = data.badge;
+            document.getElementById('challenge-title').textContent = data.title;
+            document.getElementById('challenge-desc').textContent = data.desc;
+            document.getElementById('challenge-formula').textContent = data.formula;
+
+            const optionsContainer = document.getElementById('challenge-options');
+            optionsContainer.innerHTML = '';
+
+            const shuffled = [...data.options].sort(() => Math.random() - 0.5);
+
+            shuffled.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left p-3 sm:p-3.5 rounded-xl bg-slate-800/90 hover:bg-blue-600/30 border border-slate-700 hover:border-blue-400 text-xs sm:text-sm font-medium text-slate-100 transition flex items-center justify-between gap-2';
+                btn.innerHTML = `<span>${opt.text}</span><span class="text-slate-500 text-xs shrink-0">선택 →</span>`;
+
+                btn.onclick = () => {
+                    if (opt.correct) {
+                        state.solvedChallenges.add(step);
+                        state.currentEquipment = opt.equip;
+                        modal.classList.add('hidden');
+                        modal.classList.remove('flex');
+                        showToast(`✅ 해결! [${opt.equip}] 가동! ${opt.feedback}`);
+                        executeFold();
+                    } else {
+                        playFailSound();
+                        card.classList.remove('animate-shake');
+                        void card.offsetWidth;
+                        card.classList.add('animate-shake');
+                        feedback.textContent = `❌ 과학적 실패: ${opt.feedback}`;
+                        feedback.classList.remove('hidden');
+                    }
+                };
+                optionsContainer.appendChild(btn);
+            });
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        // 모바일 하단 시트 (데이터 / 재질)
+        function openSheet(name) { document.body.dataset.sheet = name; }
+        function closeSheet() { delete document.body.dataset.sheet; }
+        function toggleSheet(name) { if (document.body.dataset.sheet === name) closeSheet(); else openSheet(name); }
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+        // 한계 도달 결과 공유 (지원 기기는 공유창, 아니면 클립보드 복사)
+        function shareResult() {
+            const text = [
+                '📄 극한 종이접기 3D',
+                `재질: ${document.getElementById('limit-material').textContent}`,
+                `기록: ${document.getElementById('limit-folds').textContent}`,
+                `최종 두께: ${document.getElementById('limit-thickness').textContent}`,
+                `한계 원리: ${document.getElementById('limit-principle').textContent}`,
+                /^https?:/.test(location.href) ? location.href.split('#')[0] : ''
+            ].filter(Boolean).join('\n');
+            if (navigator.share) {
+                navigator.share({ title: '극한 종이접기 3D', text }).catch(() => {});
+            } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text)
+                    .then(() => showToast('📋 결과를 복사했어요! 원하는 곳에 붙여넣으세요'))
+                    .catch(() => showToast('복사에 실패했어요. 화면을 캡처해 공유해 주세요'));
+            } else {
+                showToast('이 브라우저에서는 공유를 지원하지 않아요. 화면을 캡처해 주세요');
+            }
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            const text = document.getElementById('toast-msg');
+            text.textContent = msg;
+            box.classList.remove('opacity-0', '-translate-y-4');
+            box.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.remove('opacity-100', 'translate-y-0');
+                box.classList.add('opacity-0', '-translate-y-4');
+            }, 3800);
+        }
+
+        // ==========================================
+        // 8. 재질 & 색상 커스터마이징 UI 및 리셋
+        // ==========================================
+        function initCustomizationUI() {
+            const matList = document.getElementById('material-list');
+            matList.innerHTML = '';
+
+            PAPER_MATERIALS.forEach(mat => {
+                const isSelected = state.material.id === mat.id;
+                const btn = document.createElement('button');
+                btn.className = `w-full text-left px-3 py-2 rounded-xl border text-xs transition ${
+                    isSelected
+                        ? 'bg-purple-600/30 border-purple-400 text-white font-bold shadow-md'
+                        : 'bg-slate-900/65 border-slate-700/60 text-slate-300 hover:bg-slate-800'
+                }`;
+                btn.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span>${mat.name}</span>
+                        <span class="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-slate-950/70 text-amber-300">한계 ${mat.maxLimitFolds}회</span>
+                    </div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">${mat.desc}</div>
+                    <div class="text-[10px] text-rose-300/85 mt-0.5">⚛️ ${mat.trait}</div>
+                `;
+                btn.onclick = () => {
+                    if (state.material.id === mat.id) return;
+                    if (state.folds > 0) {
+                        state.autoFolding = false;
+                        updateUIControls();
+                        state.pendingMaterial = mat;
+                        document.getElementById('confirm-material-desc').innerHTML = `
+                            현재 <strong class="text-white">${state.folds}회차</strong> 진행 중입니다.<br>
+                            <strong class="text-purple-300">[${mat.name}]</strong>은 최대 한계(<strong class="text-rose-300">${mat.maxLimitFolds}회</strong>)와 과학적 난관이 다르므로 <strong class="text-amber-300">0회차부터 새롭게 시작</strong>합니다. 교체할까요?
+                        `;
+                        const cModal = document.getElementById('confirm-material-modal');
+                        cModal.classList.remove('hidden');
+                        cModal.classList.add('flex');
+                    } else {
+                        applyMaterial(mat);
+                    }
+                };
+                matList.appendChild(btn);
+            });
+
+            const colorList = document.getElementById('color-list');
+            colorList.innerHTML = '';
+
+            PAPER_COLORS.forEach(col => {
+                const isSelected = state.colorHex.toLowerCase() === col.hex.toLowerCase();
+                const btn = document.createElement('button');
+                btn.className = `w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 transition transform hover:scale-110 ${
+                    isSelected ? 'border-white scale-110 ring-2 ring-purple-400' : 'border-slate-600'
+                }`;
+                btn.style.backgroundColor = col.hex;
+                btn.title = col.name;
+                btn.onclick = () => {
+                    state.colorHex = col.hex;
+                    initCustomizationUI();
+                    buildPaperMeshes();
+                };
+                colorList.appendChild(btn);
+            });
+
+            const picker = document.createElement('input');
+            picker.type = 'color';
+            picker.value = state.colorHex;
+            picker.className = 'w-6 h-6 sm:w-7 sm:h-7 rounded-full cursor-pointer bg-transparent border-0 p-0';
+            picker.title = '직접 색상 선택';
+            picker.oninput = (e) => {
+                state.colorHex = e.target.value;
+                buildPaperMeshes();
+            };
+            colorList.appendChild(picker);
+        }
+
+        function applyMaterial(mat) {
+            if (isMobileUI()) closeSheet();
+            state.material = mat;
+            state.colorHex = mat.defaultColor;
+            resetGame(false);
+            initCustomizationUI();
+            showToast(`🧪 [${mat.name}] 세팅 완료! 절대 물리 한계: ${mat.maxLimitFolds}회`);
+        }
+
+        function confirmMaterialChange() {
+            const cModal = document.getElementById('confirm-material-modal');
+            cModal.classList.add('hidden');
+            cModal.classList.remove('flex');
+            if (state.pendingMaterial) {
+                applyMaterial(state.pendingMaterial);
+                state.pendingMaterial = null;
+            }
+        }
+
+        function cancelMaterialChange() {
+            const cModal = document.getElementById('confirm-material-modal');
+            cModal.classList.add('hidden');
+            cModal.classList.remove('flex');
+            state.pendingMaterial = null;
+        }
+
+        function resetGame(showMsg = true) {
+            state.folds = 0;
+            state.isAnimating = false;
+            state.autoFolding = false;
+            state.worldRecordCelebrated = false;
+            state.limitReached = false;
+            state.solvedChallenges.clear();
+            state.currentEquipment = null;
+            state.width = 6.0;
+            state.depth = 6.0;
+            state.thickness = 0.04;
+
+            if (state.webglAvailable && scene) {
+                confettiParticles.forEach(p => scene.remove(p));
+                if (camera && controls) {
+                    camera.position.set(7.5, 6.5, 8.5);
+                    controls.target.set(0, 0, 0);
+                    controls.update();
+                }
+            }
+            confettiParticles = [];
+
+            document.getElementById('world-record-banner').classList.add('hidden');
+            document.getElementById('header-badge-num').textContent = '∞';
+            document.getElementById('record-chip').textContent = '목표: 13회+ 절대 한계';
+
+            document.getElementById('limit-modal').classList.add('hidden');
+            document.getElementById('limit-modal').classList.remove('flex');
+            document.getElementById('challenge-modal').classList.add('hidden');
+            document.getElementById('challenge-modal').classList.remove('flex');
+
+            buildPaperMeshes();
+            updateDashboard();
+            updateUIControls();
+            if (showMsg) {
+                showToast(`🔄 [${state.material.name}] 초기화 완료! 최대 한계 ${state.material.maxLimitFolds}회까지 돌파해 보세요!`);
+            }
+        }
+
+        // ==========================================
+        // 9. 애플리케이션 초기화
+        // ==========================================
+        window.onload = function () {
+            initThree();
+            initCustomizationUI();
+            updateDashboard();
+            updateUIControls();
+            animateLoop();
+
+            // 모바일: HUD·도크 크기가 바뀌면 카메라 위치를 다시 맞춘다
+            syncMobileLayout();
+            if (window.ResizeObserver) {
+                const ro = new ResizeObserver(syncMobileLayout);
+                ['dock', 'mobile-hud'].forEach(id => { const el = document.getElementById(id); if (el) ro.observe(el); });
+            }
+            window.addEventListener('orientationchange', () => setTimeout(syncMobileLayout, 250));
+
+            // 처음 방문한 모바일 사용자에게 조작법 한 번만 안내
+            if (isMobileUI()) {
+                let seen = false;
+                try { seen = localStorage.getItem('origami3d.hint') === '1'; } catch (e) {}
+                if (!seen) {
+                    setTimeout(() => showToast('👆 한 손가락: 회전 · 두 손가락: 확대/축소'), 600);
+                    try { localStorage.setItem('origami3d.hint', '1'); } catch (e) {}
+                }
+            }
+        };
+    </script>
+</body>
+</html>
